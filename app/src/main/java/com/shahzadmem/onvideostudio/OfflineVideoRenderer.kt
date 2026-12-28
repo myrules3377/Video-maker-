@@ -44,8 +44,34 @@ object OfflineVideoRenderer {
             val item = MediaItem.Builder().setUri(file.toUri()).setImageDurationMs(perSceneMs).build()
             EditedMediaItem.Builder(item).setFrameRate(24).build()
         }
-        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
-        val composition = Composition.Builder(sequence).build()
+        val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
+
+        // A locally synthesized ambient bed is always available. Narration is added only
+        // when Android reports an installed voice that does not require a network connection.
+        onStatus("Offline music: soundtrack tayyar ho raha hai…")
+        val musicFile = OfflineAudioTracks.createAmbientMusic(File(workDir, "ambient_music.wav"), 24)
+        val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(musicFile.toUri())).build()
+        val musicSequence = EditedMediaItemSequence.withAudioFrom(listOf(musicItem))
+            .buildUpon()
+            .setIsLooping(true)
+            .build()
+
+        onStatus("Offline voice: installed offline speech voice check ho rahi hai…")
+        val narrationText = (listOf(plan.summary) + plan.sceneBeats).joinToString(". ").take(700)
+        val narrationFile = OfflineAudioTracks.createNarration(
+            context,
+            narrationText,
+            File(workDir, "narration.wav")
+        )
+        val sequences = mutableListOf(videoSequence, musicSequence)
+        if (narrationFile != null) {
+            val narrationItem = EditedMediaItem.Builder(MediaItem.fromUri(narrationFile.toUri())).build()
+            sequences += EditedMediaItemSequence.withAudioFrom(listOf(narrationItem))
+            onStatus("Offline voice: narration MP4 mein add ho rahi hai…")
+        } else {
+            onStatus("Offline voice: is device par offline TTS voice available nahi; music aur scene captions continue honge.")
+        }
+        val composition = Composition.Builder(sequences).build()
         val movies = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "VideoStudio").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val output = File(movies, "Studio_${stamp}.mp4")

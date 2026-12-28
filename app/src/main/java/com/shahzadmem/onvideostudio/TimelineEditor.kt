@@ -1,0 +1,221 @@
+package com.shahzadmem.onvideostudio
+
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class EditorClip(val uri: Uri, val name: String, val mime: String) {
+    val isImage: Boolean get() = mime.startsWith("image/")
+    val isVideo: Boolean get() = mime.startsWith("video/")
+    val isAudio: Boolean get() = mime.startsWith("audio/")
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+fun TimelineEditorScreen() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var visualClips by remember { mutableStateOf<List<EditorClip>>(emptyList()) }
+    var audioClip by remember { mutableStateOf<EditorClip?>(null) }
+    var status by remember { mutableStateOf("Import photos or videos to start an edit.") }
+    var exporting by remember { mutableStateOf(false) }
+
+    val visualPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val accepted = uris.mapNotNull { uri ->
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: ""
+                if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@runCatching null
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                EditorClip(uri, displayName(context, uri), mime)
+            }.getOrNull()
+        }
+        visualClips = (visualClips + accepted).distinctBy { it.uri }
+        status = if (accepted.isEmpty()) "No supported photo/video files were selected." else "${accepted.size} media item(s) added."
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val mime = context.contentResolver.getType(uri) ?: ""
+            if (mime.startsWith("audio/")) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                audioClip = EditorClip(uri, displayName(context, uri), mime)
+                status = "Background audio added."
+            } else status = "Please select a supported audio file."
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("MULTI-CLIP EDITOR", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("Timeline Studio", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Arrange photos and videos, add a background audio track, then export an MP4.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { visualPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black)) {
+                Text("＋ Add Media", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.weight(1f), border = BorderStroke(1.dp, Color(0xFF8C713D))) {
+                Text("♫ Add Audio", color = Color(0xFFFFD66B), fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("VISUAL TRACK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text("${visualClips.size} clips", color = Color.Gray, fontSize = 11.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (visualClips.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF141922)).border(1.dp, Color(0xFF343B47), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                Text("Your imported photos and videos will appear here.", color = Color.Gray, fontSize = 12.sp)
+            }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(visualClips, key = { it.uri.toString() }) { clip ->
+                    val index = visualClips.indexOf(clip)
+                    Surface(color = Color(0xFF151B25), shape = RoundedCornerShape(13.dp), border = BorderStroke(1.dp, Color(0xFF3A4555)), modifier = Modifier.width(190.dp)) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(if (clip.isImage) "PHOTO • 3 sec" else "VIDEO CLIP", color = Color(0xFFFFD66B), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(5.dp))
+                            Text(clip.name, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { if (index > 0) visualClips = visualClips.toMutableList().also { val item = it.removeAt(index); it.add(index - 1, item) } }, enabled = index > 0, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) { Text("←", color = Color(0xFFFFD66B)) }
+                                TextButton(onClick = { if (index < visualClips.lastIndex) visualClips = visualClips.toMutableList().also { val item = it.removeAt(index); it.add(index + 1, item) } }, enabled = index < visualClips.lastIndex, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) { Text("→", color = Color(0xFFFFD66B)) }
+                                TextButton(onClick = { visualClips = visualClips.filterNot { it.uri == clip.uri } }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) { Text("Remove", color = Color(0xFFFF8C8C), fontSize = 10.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("AUDIO TRACK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Spacer(Modifier.height(8.dp))
+        Surface(color = Color(0xFF141922), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0xFF343B47)), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(audioClip?.name ?: "No background audio", color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (audioClip == null) "Optional music or voice-over" else "Ready to mix during export", color = Color.Gray, fontSize = 10.sp)
+                }
+                if (audioClip != null) TextButton(onClick = { audioClip = null }) { Text("Remove", color = Color(0xFFFF8C8C)) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Button(
+            onClick = {
+                if (visualClips.isEmpty() || exporting) return@Button
+                exporting = true
+                status = "Preparing the timeline export…"
+                scope.launch {
+                    try {
+                        val result = exportTimeline(context, visualClips, audioClip) { status = it }
+                        status = "MP4 ready: $result"
+                    } catch (error: Exception) {
+                        status = "Export failed: ${error.message ?: "Unknown error"}"
+                    } finally {
+                        exporting = false
+                    }
+                }
+            },
+            enabled = visualClips.isNotEmpty() && !exporting,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343943))
+        ) { Text(if (exporting) "Exporting MP4…" else "Export Edited MP4", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(12.dp))
+        Text(status, color = if (status.startsWith("MP4 ready")) Color(0xFF8EF0B0) else Color(0xFFB8C0CC), fontSize = 11.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Current editor supports photo/video ordering and one background audio track. Advanced trimming, keyframes, transitions and effects are not represented as finished features yet.", color = Color.Gray, fontSize = 10.sp)
+    }
+}
+
+private fun displayName(context: Context, uri: Uri): String {
+    return runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull() ?: uri.lastPathSegment ?: "Imported media"
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun exportTimeline(
+    context: Context,
+    clips: List<EditorClip>,
+    audio: EditorClip?,
+    onStatus: (String) -> Unit
+): String {
+    val visualItems = clips.map { clip ->
+        val mediaItem = if (clip.isImage) {
+            MediaItem.Builder().setUri(clip.uri).setImageDurationMs(3_000L).build()
+        } else MediaItem.fromUri(clip.uri)
+        EditedMediaItem.Builder(mediaItem).apply { if (clip.isImage) setFrameRate(30) }.build()
+    }
+    val visualSequence = EditedMediaItemSequence.Builder(visualItems).build()
+    val sequences = mutableListOf(visualSequence)
+    if (audio != null) {
+        val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(audio.uri)).build()
+        sequences += EditedMediaItemSequence.Builder(listOf(audioItem)).build()
+    }
+    val composition = Composition.Builder(sequences).build()
+    val folder = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "VideoStudio").apply { mkdirs() }
+    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val output = File(folder, "Timeline_${stamp}.mp4")
+    val completed = CompletableDeferred<String>()
+    val transformer = Transformer.Builder(context).addListener(object : Transformer.Listener {
+        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+            if (output.isFile && output.length() > 1_024L) completed.complete(output.absolutePath)
+            else completed.completeExceptionally(IllegalStateException("MP4 output verification failed."))
+        }
+        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+            completed.completeExceptionally(exportException)
+        }
+    }).build()
+    onStatus("Rendering ${clips.size} visual clips with Media3…")
+    return try {
+        transformer.start(composition, output.absolutePath)
+        completed.await()
+    } catch (error: Exception) {
+        output.delete()
+        throw error
+    }
+}

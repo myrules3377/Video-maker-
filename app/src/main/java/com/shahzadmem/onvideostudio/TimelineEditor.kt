@@ -99,6 +99,17 @@ fun TimelineEditorScreen() {
                 Text("♫ Add Audio", color = Color(0xFFFFD66B), fontSize = 12.sp)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Project: ${visualClips.size} clips", color = Color(0xFF9CA5B4), fontSize = 11.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                visualClips = emptyList()
+                audioClip = null
+                status = "Timeline cleared. Your next edit can start fresh."
+            }, enabled = visualClips.isNotEmpty() || audioClip != null) {
+                Text("Clear Project", color = Color(0xFFFF8C8C), fontSize = 11.sp)
+            }
+        }
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("VISUAL TRACK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -181,6 +192,13 @@ fun TimelineEditorScreen() {
         Button(
             onClick = {
                 if (visualClips.isEmpty() || exporting) return@Button
+                val invalidTrim = visualClips.firstOrNull {
+                    it.isVideo && it.trimEndMs > 0L && it.trimEndMs <= it.trimStartMs
+                }
+                if (invalidTrim != null) {
+                    status = "Trim error: Out point must be greater than In point for ${invalidTrim.name}."
+                    return@Button
+                }
                 exporting = true
                 status = "Preparing the timeline export…"
                 scope.launch {
@@ -202,7 +220,7 @@ fun TimelineEditorScreen() {
         Spacer(Modifier.height(12.dp))
         Text(status, color = if (status.startsWith("MP4 ready")) Color(0xFF8EF0B0) else Color(0xFFB8C0CC), fontSize = 11.sp)
         Spacer(Modifier.height(18.dp))
-        Text("Current editor supports photo/video ordering and one background audio track. Advanced trimming, keyframes, transitions and effects are not represented as finished features yet.", color = Color.Gray, fontSize = 10.sp)
+        Text("Tip: video In/Out values are milliseconds. Keep Out at 0 to use the full source clip. Photo duration is adjustable from 1 to 30 seconds.", color = Color.Gray, fontSize = 10.sp)
     }
 }
 

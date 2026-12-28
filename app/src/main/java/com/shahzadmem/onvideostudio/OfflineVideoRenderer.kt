@@ -27,11 +27,14 @@ object OfflineVideoRenderer {
     suspend fun export(context: Context, plan: PromptPlan, onStatus: (String) -> Unit): String {
         require(plan.sceneBeats.isNotEmpty()) { "Pehle video plan tayyar karein." }
         val workDir = File(context.cacheDir, "studio_storyboard").apply { deleteRecursively(); mkdirs() }
-        val sceneFiles = plan.sceneBeats.take(8).mapIndexed { index, beat ->
-            onStatus("Scene ${index + 1}/${plan.sceneBeats.size} tayyar ho raha hai…")
-            val file = File(workDir, "scene_${index + 1}.png")
-            renderSceneCard(file, index, beat, plan)
-            file
+        val sceneFiles = mutableListOf<File>()
+        plan.sceneBeats.take(8).forEachIndexed { index, beat ->
+            onStatus("Scene ${index + 1}/${plan.sceneBeats.size}: local visual keyframes tayyar ho rahe hain…")
+            repeat(4) { frame ->
+                val file = File(workDir, "scene_${index + 1}_frame_${frame + 1}.png")
+                renderSceneCard(file, index, beat, plan, frame, 4)
+                sceneFiles += file
+            }
         }
         val totalMs = when (plan.duration) {
             "15 sec" -> 15_000L
@@ -39,9 +42,9 @@ object OfflineVideoRenderer {
             "5 min" -> 300_000L
             else -> 30_000L
         }
-        val perSceneMs = (totalMs / sceneFiles.size).coerceAtLeast(2_000L)
+        val perFrameMs = (totalMs / sceneFiles.size).coerceAtLeast(250L)
         val editedItems = sceneFiles.map { file ->
-            val item = MediaItem.Builder().setUri(file.toUri()).setImageDurationMs(perSceneMs).build()
+            val item = MediaItem.Builder().setUri(file.toUri()).setImageDurationMs(perFrameMs).build()
             EditedMediaItem.Builder(item).setFrameRate(24).build()
         }
         val videoSequence = EditedMediaItemSequence.Builder(editedItems).build()
@@ -98,15 +101,16 @@ object OfflineVideoRenderer {
         }
     }
 
-    private fun renderSceneCard(file: File, index: Int, text: String, plan: PromptPlan) {
+    private fun renderSceneCard(file: File, index: Int, text: String, plan: PromptPlan, frameIndex: Int, frameCount: Int) {
         val bitmap = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val colors = intArrayOf(0xFF081220.toInt(), 0xFF18122A.toInt(), 0xFF0D2327.toInt(), 0xFF2B1B10.toInt())
         canvas.drawColor(colors[index % colors.size])
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22FFFFFF }
-        canvas.drawCircle(1030f, 140f, 240f, glow)
+        val progress = frameIndex.toFloat() / (frameCount - 1).coerceAtLeast(1)
+        canvas.drawCircle(900f + progress * 230f, 120f + progress * 100f, 205f + progress * 45f, glow)
         glow.color = 0x18FFD66B
-        canvas.drawCircle(180f, 650f, 300f, glow)
+        canvas.drawCircle(100f + progress * 190f, 690f - progress * 110f, 250f + progress * 55f, glow)
         val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD66B.toInt(); strokeWidth = 5f; style = Paint.Style.STROKE }
         canvas.drawRoundRect(RectF(58f, 58f, 1222f, 662f), 30f, 30f, accent)
         val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD66B.toInt(); textSize = 25f; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) }

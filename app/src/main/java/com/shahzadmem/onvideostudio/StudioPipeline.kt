@@ -16,22 +16,24 @@ object StudioPipeline {
 
     suspend fun generate(context: Context, prompt: String, plan: PromptPlan, onStage: (String) -> Unit): SavedStudioProject {
         require(prompt.trim().length >= 8) { "Please enter a longer video prompt." }
-        onStage("1/9 Prompt planning: local scene plan tayyar ho raha hai…")
-        require(plan.sceneBeats.isNotEmpty()) { "No scenes were created from this prompt." }
-        onStage("2/9 Visual creation: prompt se local designed scene artwork ban raha hai…")
-        onStage("3/9 Motion: har scene ke camera-shift keyframes ban rahe hain…")
-        onStage("4/9 Narration: installed offline Android voice available ho to speech banegi…")
-        onStage("5/9 Music: offline synthesized ambient soundtrack ban raha hai…")
-        onStage("6/9 Scene composer: visuals aur audio tracks combine ho rahe hain…")
-        onStage("7/9 MP4 renderer: complete offline draft export ho raha hai…")
-        val path = OfflineVideoRenderer.export(context, plan, onStage)
+        onStage("1/9 Qwen AI: downloaded GGUF model load ho raha hai…")
+        val qwenScenes = QwenPromptEngine.createScenePlan(context, prompt)
+        val aiPlanned = plan.copy(sceneBeats = qwenScenes)
+        require(aiPlanned.sceneBeats.isNotEmpty()) { "Qwen did not create any scenes." }
+        onStage("2/9 Scene planning: Qwen ne " + aiPlanned.sceneBeats.size + " scenes plan kiye…")
+        onStage("3/9 Visual stage: Stable Diffusion runtime abhi connect hona baqi hai; current export local storyboard frames use karega…")
+        onStage("4/9 Motion stage: MobileI2V runtime abhi connect hona baqi hai; current export camera-keyframe draft use karega…")
+        onStage("5/9 Narration: installed offline Android voice available ho to speech banegi…")
+        onStage("6/9 Music: offline synthesized ambient soundtrack ban raha hai…")
+        onStage("7/9 MP4 renderer: Qwen scene plan ka storyboard MP4 export ho raha hai…")
+        val path = OfflineVideoRenderer.export(context, aiPlanned, onStage)
         val file = java.io.File(path)
         check(file.isFile && file.length() > 1024L) { "Exported MP4 could not be verified." }
         onStage("8/9 Project manager: saving project record…")
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
         val project = SavedStudioProject(prompt.trim().take(72), stamp, path)
         save(context, project)
-        onStage("9/9 One-click controller: offline video draft complete. Note: visuals and camera keyframes are locally designed, not generative AI; narration depends on an installed offline system voice.")
+        onStage("9/9 Complete: Qwen ne scene plan banaya aur MP4 storyboard export ho gaya. Full AI images aur AI motion ke liye Stable Diffusion aur MobileI2V runtimes abhi integrate karne hain.")
         return project
     }
 

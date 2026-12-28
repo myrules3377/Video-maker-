@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 
 private data class CodeTheme(val name: String, val subtitle: String, val bg: Color, val ink: Color, val accent: Color)
@@ -60,13 +62,14 @@ private fun StudioApp() {
                         showPreview -> PreviewScreen(onBack = { showPreview = false })
                         selectedTab == "Home" -> HomeScreen(theme, selectedTheme, onTheme = { selectedTheme = it }, onCreate = { selectedTab = "Create" }, onPreview = { showPreview = true })
                         selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, { analyzedPlan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio) })
+                        selectedTab == "Models" -> ModelsScreen()
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
                     }
                 }
                 NavigationBar(containerColor = Color(0xFF0C1017), tonalElevation = 0.dp) {
-                    listOf("Home", "Create", "Projects", "Settings").forEach { item ->
-                        NavigationBarItem(selected = selectedTab == item, onClick = { showPreview = false; selectedTab = item }, icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▤"; else -> "⚙" }, fontSize = 19.sp) }, label = { Text(item, fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = theme.accent, selectedTextColor = theme.accent, indicatorColor = theme.accent.copy(alpha = .13f), unselectedIconColor = Color.LightGray, unselectedTextColor = Color.Gray))
+                    listOf("Home", "Create", "Models", "Projects", "Settings").forEach { item ->
+                        NavigationBarItem(selected = selectedTab == item, onClick = { showPreview = false; selectedTab = item }, icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▤"; "Models" -> "⬇"; else -> "⚙" }, fontSize = 19.sp) }, label = { Text(item, fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = theme.accent, selectedTextColor = theme.accent, indicatorColor = theme.accent.copy(alpha = .13f), unselectedIconColor = Color.LightGray, unselectedTextColor = Color.Gray))
                     }
                 }
             }
@@ -186,10 +189,70 @@ private fun StudioApp() {
             Column(Modifier.padding(14.dp)) {
                 Text("ENGINE STATUS", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(5.dp))
-                Text("On-device prompt organization is active. The self-hosted open-source language model service is being prepared separately. Video rendering is not active in this phase.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+                Text("On-device prompt organization is active. The app is moving to a server-free, on-device model workflow. Video rendering is not active in this phase.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(20.dp))
+    }
+}
+
+
+@Composable private fun ModelsScreen() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var state by remember { mutableStateOf(ModelDownloadManager.qwenState(context)) }
+    var notice by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            state = withContext(Dispatchers.IO) { ModelDownloadManager.qwenState(context) }
+            delay(1000)
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Text("LOCAL AI MODEL CENTER", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+        Text("Your models. On your device.", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("No project-owned server or third-party AI inference API.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        ModelCard("Qwen 2.5 • 1.5B", "PROMPT UNDERSTANDING MODEL", "Approx. 1.3 GB • GGUF Q5_K_M • prompt and scene planning only.", state.status, state.progress, state.status != "Downloading" && state.status != "Queued" && state.status != "Downloaded", if (state.status == "Downloaded") "Model downloaded" else "Download Qwen Model") {
+            notice = "Download queued. Android will show progress in notifications."
+            ModelDownloadManager.startQwenDownload(context)
+        }
+        Spacer(Modifier.height(12.dp))
+        ModelCard("Video Generation Model", "TEXT / IMAGE TO VIDEO", "Not selected yet. A verified Android-compatible model is required before enabling download. Desktop-class models such as Wan 2.2 5B are not suitable for this phone-class hardware.", "Compatibility check required", 0, false, "Not available yet") {}
+        Spacer(Modifier.height(16.dp))
+        Surface(color = Color(0xFF171A20), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFF343B47))) {
+            Column(Modifier.padding(14.dp)) {
+                Text("DEVICE-ONLY PROCESSING", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("The Qwen file is downloaded into this app's private Downloads folder. It is not yet connected to an Android inference runtime, so downloading it does not mean AI inference is ready. Video generation is not implemented yet.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+                if (notice.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(notice, color = Color(0xFF8EF0B0), fontSize = 11.sp) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+}
+
+@Composable private fun ModelCard(title: String, kind: String, details: String, status: String, progress: Int, enabled: Boolean, button: String, onClick: () -> Unit) {
+    Surface(color = Color(0xFF121722), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0xFF343B47))) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Text(kind, color = Color(0xFFFFD66B), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Spacer(Modifier.height(5.dp))
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(details, color = Color(0xFFADB6C4), fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(status, color = if (status == "Downloaded") Color(0xFF8EF0B0) else Color.LightGray, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                if (progress > 0) Text("$progress%", color = Color(0xFFFFD66B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            if (status == "Downloading" || status == "Queued" || progress > 0) {
+                Spacer(Modifier.height(7.dp))
+                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = Color(0xFFFFD66B), trackColor = Color(0xFF303744))
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF30343B), disabledContentColor = Color.LightGray)) {
+                Text(button, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
     }
 }
 

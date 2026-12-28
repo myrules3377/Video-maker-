@@ -5,6 +5,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.database.Cursor
+import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 data class ModelDownloadState(val status: String, val progress: Int, val downloadedBytes: Long, val totalBytes: Long)
 
@@ -37,17 +41,25 @@ enum class StudioModel(
 object ModelDownloadManager {
     private const val PREFS = "model_downloads"
 
+    /** Existing app-private model location. Kept unchanged so app updates reuse current files. */
+    fun modelFile(context: Context, model: StudioModel): File? =
+        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(model.fileName)
+
+    fun modelPath(context: Context, model: StudioModel): String? =
+        modelFile(context, model)?.takeIf { it.isFile && it.length() > 0L && isValidModelFile(model, it) }?.absolutePath
+
     fun startDownload(context: Context, model: StudioModel): Long {
+        val target = modelFile(context, model)
+        // Never overwrite or delete a model already present on this installation.
+        if (target?.exists() == true) return -1L
+
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousId = prefs.getLong(model.key, -1L)
         if (previousId != -1L) {
-            val previous = state(context, model)
-            if (previous.status == "Downloading" || previous.status == "Queued" || previous.status == "Downloaded") return previousId
+            val previous = query(context, previousId)
+            if (previous.status == "Downloading" || previous.status == "Queued") return previousId
         }
-        val target = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(model.fileName)
-        // Remove a partial file from a previous failed attempt before retrying.
-        if (target?.exists() == true && previousId != -1L) runCatching { target.delete() }
         val request = DownloadManager.Request(Uri.parse(model.url))
             .setTitle(model.title)
             .setDescription("Downloading model weights to this device")
@@ -62,40 +74,54 @@ object ModelDownloadManager {
     }
 
     fun state(context: Context, model: StudioModel): ModelDownloadState {
+        val expected = modelFile(context, model)
+        // File detection takes priority over DownloadManager history. This is essential
+        // after an in-place app update or when the download record is unavailable.
+        if (expected?.isFile == true && expected.length() > 0L) {
+            return if (isValidModelFile(model, expected)) {
+                ModelDownloadState("Downloaded • existing file", 100, expected.length(), expected.length())
+            } else {
+                ModelDownloadState("File found • format check needed", 0, expected.length(), 0)
+            }
+        }
+
         val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(model.key, -1L)
         if (id == -1L) return ModelDownloadState("Not downloaded", 0, 0, 0)
         val result = query(context, id)
         if (result.status != "Downloaded") return result
-
-        // DownloadManager success alone is not enough: verify the expected app-private file.
-        val expected = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?.resolve(model.fileName)
-        if (expected == null || !expected.isFile || expected.length() <= 0L) {
-            return ModelDownloadState("File missing — retry", 0, result.downloadedBytes, result.totalBytes)
-        }
-        if (result.totalBytes > 0L && expected.length() != result.totalBytes) {
-            return ModelDownloadState("File size mismatch — retry", 0, expected.length(), result.totalBytes)
-        }
-        // Reject HTML/error responses accidentally saved with a .gguf extension.
-        if (model == StudioModel.PROMPT) {
-            val isGguf = runCatching {
-                expected.inputStream().use { input ->
-                    val magic = ByteArray(4)
-                    input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
-                }
-            }.getOrDefault(false)
-            if (!isGguf) return ModelDownloadState("Invalid GGUF file — retry", 0, expected.length(), result.totalBytes)
-        }
-        return result
+        return ModelDownloadState("Downloaded record • file missing", 0, result.downloadedBytes, result.totalBytes)
     }
 
     fun qwenState(context: Context) = state(context, StudioModel.PROMPT)
+    fun qwenModelPath(context: Context) = modelPath(context, StudioModel.PROMPT)
 
-    fun qwenModelPath(context: Context): String? {
-        if (qwenState(context).status != "Downloaded") return null
-        return context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(StudioModel.PROMPT.fileName)
-            ?.takeIf { it.exists() && it.length() > 0L }?.absolutePath
-    }
+    fun allModelPaths(context: Context): Map<StudioModel, String?> =
+        StudioModel.entries.associateWith { modelPath(context, it) }
+
+    private fun isValidModelFile(model: StudioModel, file: File): Boolean = runCatching {
+        file.inputStream().use { input ->
+            when (model) {
+                StudioModel.PROMPT -> {
+                    val magic = ByteArray(4)
+                    input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                }
+                StudioModel.IMAGE -> {
+                    val prefix = ByteArray(8)
+                    if (input.read(prefix) != 8) false else {
+                        val headerSize = ByteBuffer.wrap(prefix).order(ByteOrder.LITTLE_ENDIAN).long
+                        headerSize in 2..(100L * 1024L * 1024L) && headerSize <= file.length() - 8L
+                    }
+                }
+                StudioModel.VIDEO -> {
+                    val prefix = ByteArray(2)
+                    input.read(prefix) == 2 && (
+                        (prefix[0] == 0x50.toByte() && prefix[1] == 0x4B.toByte()) ||
+                        (prefix[0] == 0x80.toByte())
+                    )
+                }
+            }
+        }
+    }.getOrDefault(false)
 
     private fun query(context: Context, id: Long): ModelDownloadState {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
@@ -118,6 +144,8 @@ object ModelDownloadManager {
             ModelDownloadState(status, progress, downloaded, total)
         } catch (_: Exception) {
             ModelDownloadState("Not downloaded", 0, 0, 0)
-        } finally { cursor?.close() }
+        } finally {
+            cursor?.close()
+        }
     }
 }

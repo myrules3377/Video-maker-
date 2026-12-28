@@ -15,10 +15,10 @@ enum class StudioModel(
     val url: String
 ) {
     PROMPT(
-        "prompt_download_id",
-        "qwen2.5-1.5b-instruct-q5_k_m.gguf",
+        "prompt_q4_download_id",
+        "qwen2.5-1.5b-instruct-q4_k_m.gguf",
         "Qwen Prompt Model",
-        "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q5_k_m.gguf?download=true"
+        "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf?download=true"
     ),
     IMAGE(
         "image_download_id",
@@ -60,7 +60,20 @@ object ModelDownloadManager {
 
     fun state(context: Context, model: StudioModel): ModelDownloadState {
         val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(model.key, -1L)
-        return if (id == -1L) ModelDownloadState("Not downloaded", 0, 0, 0) else query(context, id)
+        if (id == -1L) return ModelDownloadState("Not downloaded", 0, 0, 0)
+        val result = query(context, id)
+        if (result.status != "Downloaded") return result
+
+        // DownloadManager success alone is not enough: verify the expected app-private file.
+        val expected = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?.resolve(model.fileName)
+        if (expected == null || !expected.isFile || expected.length() <= 0L) {
+            return ModelDownloadState("File missing — retry", 0, result.downloadedBytes, result.totalBytes)
+        }
+        if (result.totalBytes > 0L && expected.length() < result.totalBytes) {
+            return ModelDownloadState("File incomplete — retry", 0, expected.length(), result.totalBytes)
+        }
+        return result
     }
 
     fun qwenState(context: Context) = state(context, StudioModel.PROMPT)

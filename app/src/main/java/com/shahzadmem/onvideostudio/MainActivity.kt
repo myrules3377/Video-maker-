@@ -199,31 +199,44 @@ private fun StudioApp() {
 
 @Composable private fun ModelsScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var state by remember { mutableStateOf(ModelDownloadManager.qwenState(context)) }
+    var states by remember { mutableStateOf(StudioModel.entries.associateWith { ModelDownloadState("Not downloaded", 0, 0, 0) }) }
     var notice by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
-            state = withContext(Dispatchers.IO) { ModelDownloadManager.qwenState(context) }
+            states = withContext(Dispatchers.IO) {
+                StudioModel.entries.associateWith { ModelDownloadManager.state(context, it) }
+            }
             delay(1000)
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("LOCAL AI MODEL CENTER", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Text("Your models. On your device.", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("No project-owned server or third-party AI inference API.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
+        Text("Three model downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("Tap each button to start downloading its model file over the internet.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
-        ModelCard("Qwen 2.5 • 1.5B", "PROMPT UNDERSTANDING MODEL", "Approx. 1.3 GB • GGUF Q5_K_M • prompt and scene planning only.", state.status, state.progress, state.status != "Downloading" && state.status != "Queued" && state.status != "Downloaded", if (state.status == "Downloaded") "Model downloaded" else "Download Qwen Model") {
-            notice = "Download queued. Android will show progress in notifications."
-            ModelDownloadManager.startQwenDownload(context)
+        val promptState = states[StudioModel.PROMPT] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
+        ModelCard("Qwen 2.5 • 1.5B", "1. PROMPT MODEL", "Approx. 1.3 GB • GGUF Q5_K_M • prompt and scene planning weights.", promptState.status, promptState.progress, promptState.status !in listOf("Downloading", "Queued", "Downloaded"), if (promptState.status == "Downloaded") "Downloaded" else "Download Prompt Model") {
+            ModelDownloadManager.startDownload(context, StudioModel.PROMPT)
+            notice = "Prompt model download started / queued."
         }
         Spacer(Modifier.height(12.dp))
-        ModelCard("Video Generation Model", "TEXT / IMAGE TO VIDEO", "Not selected yet. A verified Android-compatible model is required before enabling download. Desktop-class models such as Wan 2.2 5B are not suitable for this phone-class hardware.", "Compatibility check required", 0, false, "Not available yet") {}
+        val imageState = states[StudioModel.IMAGE] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
+        ModelCard("Stable Diffusion 1.5", "2. IMAGE GENERATION MODEL", "Full model checkpoint • several GB. Downloading weights does not install an image-generation runtime.", imageState.status, imageState.progress, imageState.status !in listOf("Downloading", "Queued", "Downloaded"), if (imageState.status == "Downloaded") "Downloaded" else "Download Image Model") {
+            ModelDownloadManager.startDownload(context, StudioModel.IMAGE)
+            notice = "Image model download started / queued."
+        }
+        Spacer(Modifier.height(12.dp))
+        val videoState = states[StudioModel.VIDEO] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
+        ModelCard("MobileI2V • 0.27B", "3. IMAGE-TO-VIDEO MODEL", "MobileI2V hybrid_371.pth checkpoint • raw weights; the Android ONNX conversion/runtime is a separate requirement.", videoState.status, videoState.progress, videoState.status !in listOf("Downloading", "Queued", "Downloaded"), if (videoState.status == "Downloaded") "Downloaded" else "Download Video Model") {
+            ModelDownloadManager.startDownload(context, StudioModel.VIDEO)
+            notice = "Image-to-video model download started / queued."
+        }
         Spacer(Modifier.height(16.dp))
         Surface(color = Color(0xFF171A20), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFF343B47))) {
             Column(Modifier.padding(14.dp)) {
-                Text("DEVICE-ONLY PROCESSING", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+                Text("DOWNLOAD INFORMATION", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("The Qwen file is downloaded into this app's private Downloads folder. It is not yet connected to an Android inference runtime, so downloading it does not mean AI inference is ready. Video generation is not implemented yet.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+                Text("Files are saved in this app's private Downloads folder. Android Download Manager handles the internet download and notification. These are model weights only: the current app does not yet have the complete on-device inference runtimes connected, so a completed download does not mean generation is ready. Check available storage before starting the large image/video downloads.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
                 if (notice.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(notice, color = Color(0xFF8EF0B0), fontSize = 11.sp) }
             }
         }

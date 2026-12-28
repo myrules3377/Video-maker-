@@ -14,10 +14,11 @@ Native Android video studio built with Kotlin and Jetpack Compose.
 ## Studio UI
 - Premium English-language studio UI and six Matrix/code wallpaper themes.
 - Home, Create, Projects, Settings and Model Center navigation.
-- Prompt configuration and preview workspace.
+- Single-prompt creation flow with optional advanced style, duration, aspect-ratio, environment and camera settings.
+- Local prompt-to-scene planning and preview workspace.
 
 ## Capability boundary
-The current app can organize prompts locally and download the Qwen model file. It does **not** yet run Qwen inference or generate video frames, audio, or a finished MP4. Downloading model weights alone does not make them executable; a compatible Android runtime and device testing are required.
+The current app can organize one prompt into a local scene plan and download model files. It does **not** yet run Qwen inference, generate images or video frames, synthesize audio, or render a finished MP4. The model download screen must not be interpreted as a completed generation pipeline. Downloading model weights alone does not make them executable; a compatible Android runtime and device testing are required.
 
 ## Build
 Run `gradle :app:assembleDebug` with Android SDK 35 and JDK 17.

@@ -15,6 +15,8 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -30,11 +32,14 @@ object OfflineVideoRenderer {
         val sceneFiles = mutableListOf<File>()
         plan.sceneBeats.take(8).forEachIndexed { index, beat ->
             onStatus("Scene ${index + 1}/${plan.sceneBeats.size}: local visual keyframes tayyar ho rahe hain…")
-            repeat(4) { frame ->
-                val file = File(workDir, "scene_${index + 1}_frame_${frame + 1}.png")
-                renderSceneCard(file, index, beat, plan, frame, 4)
-                sceneFiles += file
+            val renderedFrames = withContext(Dispatchers.IO) {
+                (0 until 4).map { frame ->
+                    val file = File(workDir, "scene_${index + 1}_frame_${frame + 1}.png")
+                    renderSceneCard(file, index, beat, plan, frame, 4)
+                    file
+                }
             }
+            sceneFiles += renderedFrames
         }
         val totalMs = when (plan.duration) {
             "15 sec" -> 15_000L
@@ -52,7 +57,9 @@ object OfflineVideoRenderer {
         // A locally synthesized ambient bed is always available. Narration is added only
         // when Android reports an installed voice that does not require a network connection.
         onStatus("Offline music: soundtrack tayyar ho raha hai…")
-        val musicFile = OfflineAudioTracks.createAmbientMusic(File(workDir, "ambient_music.wav"), 24)
+        val musicFile = withContext(Dispatchers.IO) {
+            OfflineAudioTracks.createAmbientMusic(File(workDir, "ambient_music.wav"), 24)
+        }
         val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(musicFile.toUri())).build()
         val musicSequence = EditedMediaItemSequence.Builder(listOf(musicItem))
             .setIsLooping(true)

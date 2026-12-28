@@ -248,8 +248,8 @@ private fun StudioApp() {
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("LOCAL AI MODEL CENTER", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Text("Three model downloads", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text("Tap each button to start downloading its model file over the internet.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
+        Text("Existing model files", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text("App update model files ko isi installation se detect karegi. Jo file pehle se maujood hai usay dobara download nahi kiya jayega.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         val promptState = states[StudioModel.PROMPT] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
         ModelCard("Qwen 2.5 • 1.5B", "1. PROMPT MODEL", "Approx. 1.1 GB • GGUF Q4_K_M • smaller prompt-model weights for mobile storage.", promptState.status, promptState.progress, promptState.status !in listOf("Downloading", "Queued") && !promptState.status.startsWith("Downloaded") && !promptState.status.startsWith("File found"), if (promptState.status.startsWith("Downloaded")) "Existing File Found" else if (promptState.status.startsWith("File found")) "File Check Needed" else "Download Prompt Model") {
@@ -351,7 +351,7 @@ private fun StudioApp() {
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("Version 1.0.0 • Phase 1 UI foundation", color = Color.Gray, fontSize = 11.sp)
+        Text("Version 1.0.1 • Existing app update", color = Color.Gray, fontSize = 11.sp)
     }
 }
 

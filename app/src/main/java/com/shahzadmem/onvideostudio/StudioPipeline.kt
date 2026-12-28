@@ -16,14 +16,14 @@ object StudioPipeline {
 
     suspend fun generate(context: Context, prompt: String, plan: PromptPlan, onStage: (String) -> Unit): SavedStudioProject {
         require(prompt.trim().length >= 8) { "Please enter a longer video prompt." }
-        onStage("1/9 Prompt analysis: preparing local scene plan…")
+        onStage("1/9 Prompt planning: local scene plan tayyar ho raha hai…")
         require(plan.sceneBeats.isNotEmpty()) { "No scenes were created from this prompt." }
-        onStage("2/9 Image generation: AI image runtime is not installed; creating honest storyboard frames instead…")
-        onStage("3/9 Image-to-video: motion model runtime is not connected; using still-frame sequence…")
-        onStage("4/9 Voice: no local speech model is connected; narration is skipped.")
-        onStage("5/9 Music: no local music model is connected; soundtrack is skipped.")
-        onStage("6/9 Scene composer: assembling storyboard scenes…")
-        onStage("7/9 MP4 renderer: exporting video on this device…")
+        onStage("2/9 Visual creation: prompt se local designed scene artwork ban raha hai…")
+        onStage("3/9 Motion: har scene ke camera-shift keyframes ban rahe hain…")
+        onStage("4/9 Narration: installed offline Android voice available ho to speech banegi…")
+        onStage("5/9 Music: offline synthesized ambient soundtrack ban raha hai…")
+        onStage("6/9 Scene composer: visuals aur audio tracks combine ho rahe hain…")
+        onStage("7/9 MP4 renderer: complete offline draft export ho raha hai…")
         val path = OfflineVideoRenderer.export(context, plan, onStage)
         val file = java.io.File(path)
         check(file.isFile && file.length() > 1024L) { "Exported MP4 could not be verified." }
@@ -31,7 +31,7 @@ object StudioPipeline {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date())
         val project = SavedStudioProject(prompt.trim().take(72), stamp, path)
         save(context, project)
-        onStage("9/9 One-click controller: workflow finished. AI image, motion, voice and music stages remain unavailable.")
+        onStage("9/9 One-click controller: offline video draft complete. Note: visuals and camera keyframes are locally designed, not generative AI; narration depends on an installed offline system voice.")
         return project
     }
 

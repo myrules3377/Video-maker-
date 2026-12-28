@@ -42,7 +42,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class EditorClip(val uri: Uri, val name: String, val mime: String) {
+private data class EditorClip(val uri: Uri, val name: String, val mime: String, val trimStartMs: Long = 0L, val trimEndMs: Long = 0L, val photoDurationMs: Long = 3_000L) {
     val isImage: Boolean get() = mime.startsWith("image/")
     val isVideo: Boolean get() = mime.startsWith("video/")
     val isAudio: Boolean get() = mime.startsWith("audio/")
@@ -53,8 +53,9 @@ private data class EditorClip(val uri: Uri, val name: String, val mime: String) 
 fun TimelineEditorScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var visualClips by remember { mutableStateOf<List<EditorClip>>(emptyList()) }
-    var audioClip by remember { mutableStateOf<EditorClip?>(null) }
+    var visualClips by remember { mutableStateOf(restoreVisualClips(context)) }
+    var audioClip by remember { mutableStateOf(restoreAudioClip(context)) }
+    LaunchedEffect(visualClips, audioClip) { persistEditorProject(context, visualClips, audioClip) }
     var status by remember { mutableStateOf("Import photos or videos to start an edit.") }
     var exporting by remember { mutableStateOf(false) }
 
@@ -118,6 +119,42 @@ fun TimelineEditorScreen() {
                             Spacer(Modifier.height(5.dp))
                             Text(clip.name, color = Color.White, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(8.dp))
+                            if (clip.isVideo) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedTextField(
+                                        value = clip.trimStartMs.toString(),
+                                        onValueChange = { raw ->
+                                            val value = raw.toLongOrNull() ?: return@OutlinedTextField
+                                            visualClips = visualClips.map { if (it.uri == clip.uri) it.copy(trimStartMs = value.coerceAtLeast(0L)) else it }
+                                        },
+                                        label = { Text("In ms") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = clip.trimEndMs.toString(),
+                                        onValueChange = { raw ->
+                                            val value = raw.toLongOrNull() ?: return@OutlinedTextField
+                                            visualClips = visualClips.map { if (it.uri == clip.uri) it.copy(trimEndMs = value.coerceAtLeast(0L)) else it }
+                                        },
+                                        label = { Text("Out ms (0=full)") },
+                                        modifier = Modifier.weight(1f),
+                                        singleLine = true
+                                    )
+                                }
+                            } else {
+                                OutlinedTextField(
+                                    value = (clip.photoDurationMs / 1000L).toString(),
+                                    onValueChange = { raw ->
+                                        val seconds = raw.toLongOrNull() ?: return@OutlinedTextField
+                                        visualClips = visualClips.map { if (it.uri == clip.uri) it.copy(photoDurationMs = seconds.coerceIn(1L, 30L) * 1000L) else it }
+                                    },
+                                    label = { Text("Photo seconds (1–30)") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { if (index > 0) visualClips = visualClips.toMutableList().also { val item = it.removeAt(index); it.add(index - 1, item) } }, enabled = index > 0, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) { Text("←", color = Color(0xFFFFD66B)) }
                                 TextButton(onClick = { if (index < visualClips.lastIndex) visualClips = visualClips.toMutableList().also { val item = it.removeAt(index); it.add(index + 1, item) } }, enabled = index < visualClips.lastIndex, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)) { Text("→", color = Color(0xFFFFD66B)) }
@@ -169,6 +206,58 @@ fun TimelineEditorScreen() {
     }
 }
 
+
+private const val EDITOR_PREFS = "timeline_editor_project"
+
+private fun persistEditorProject(context: Context, clips: List<EditorClip>, audio: EditorClip?) {
+    runCatching {
+        val visual = org.json.JSONArray()
+        clips.forEach { clip ->
+            visual.put(org.json.JSONObject().apply {
+                put("uri", clip.uri.toString())
+                put("name", clip.name)
+                put("mime", clip.mime)
+                put("in", clip.trimStartMs)
+                put("out", clip.trimEndMs)
+                put("photoDuration", clip.photoDurationMs)
+            })
+        }
+        val audioJson = audio?.let {
+            org.json.JSONObject().apply {
+                put("uri", it.uri.toString())
+                put("name", it.name)
+                put("mime", it.mime)
+            }.toString()
+        }
+        context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("visual", visual.toString())
+            .putString("audio", audioJson)
+            .apply()
+    }
+}
+
+private fun restoreVisualClips(context: Context): List<EditorClip> = runCatching {
+    val raw = context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString("visual", "[]") ?: "[]"
+    val json = org.json.JSONArray(raw)
+    List(json.length()) { index ->
+        val item = json.getJSONObject(index)
+        EditorClip(
+            uri = Uri.parse(item.getString("uri")),
+            name = item.optString("name", "Imported media"),
+            mime = item.optString("mime", ""),
+            trimStartMs = item.optLong("in", 0L),
+            trimEndMs = item.optLong("out", 0L),
+            photoDurationMs = item.optLong("photoDuration", 3_000L).coerceIn(1_000L, 30_000L)
+        )
+    }
+}.getOrDefault(emptyList())
+
+private fun restoreAudioClip(context: Context): EditorClip? = runCatching {
+    val raw = context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString("audio", null) ?: return null
+    val item = org.json.JSONObject(raw)
+    EditorClip(Uri.parse(item.getString("uri")), item.optString("name", "Audio"), item.optString("mime", "audio/*"))
+}.getOrNull()
+
 private fun displayName(context: Context, uri: Uri): String {
     return runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -186,8 +275,14 @@ private suspend fun exportTimeline(
 ): String {
     val visualItems = clips.map { clip ->
         val mediaItem = if (clip.isImage) {
-            MediaItem.Builder().setUri(clip.uri).setImageDurationMs(3_000L).build()
-        } else MediaItem.fromUri(clip.uri)
+            MediaItem.Builder().setUri(clip.uri).setImageDurationMs(clip.photoDurationMs).build()
+        } else {
+            val clipping = MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.trimStartMs)
+                .apply { if (clip.trimEndMs > 0L) setEndPositionMs(clip.trimEndMs) }
+                .build()
+            MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
+        }
         EditedMediaItem.Builder(mediaItem).apply { if (clip.isImage) setFrameRate(30) }.build()
     }
     val visualSequence = EditedMediaItemSequence.Builder(visualItems).build()

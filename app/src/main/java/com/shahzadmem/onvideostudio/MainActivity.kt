@@ -213,9 +213,7 @@ private fun StudioApp() {
                         Text(beat, color = Color(0xFFD6DCE5), fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
                     }
                     Spacer(Modifier.height(14.dp))
-                    Button(onClick = { onGenerate(plan) }, enabled = !isRendering, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF383838))) {
-                        Text(if (isRendering) "Rendering…" else "Generate Offline MP4 Draft", fontWeight = FontWeight.Bold)
-                    }
+                    Text("Generation is controlled by the single Generate Video button above.", color = Color(0xFFB8C0CC), fontSize = 11.sp)
                     if (renderStatus.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(renderStatus, color = if (renderStatus.startsWith("MP4 ready")) Color(0xFF8EF0B0) else Color.LightGray, fontSize = 11.sp)
@@ -309,12 +307,31 @@ private fun StudioApp() {
 }
 
 @Composable private fun ProjectsScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("MY PROJECTS", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-        Text("Your creative library", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(24.dp))
-        Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF121722)), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("▤", color = Color(0xFFFFD66B), fontSize = 34.sp); Text("No projects yet", color = Color.White, fontWeight = FontWeight.Bold); Text("Your saved video projects will appear here.", color = Color.Gray, fontSize = 12.sp) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var projects by remember { mutableStateOf(StudioPipeline.savedProjects(context)) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("MY PROJECTS", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text("Your creative library", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = { projects = StudioPipeline.savedProjects(context) }) { Text("Refresh", color = Color(0xFFFFD66B)) }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (projects.isEmpty()) {
+            Box(Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF121722)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("▤", color = Color(0xFFFFD66B), fontSize = 34.sp); Text("No saved projects", color = Color.White, fontWeight = FontWeight.Bold); Text("Generated MP4 projects will appear here.", color = Color.Gray, fontSize = 12.sp) }
+            }
+        } else {
+            projects.forEach { project ->
+                Surface(color = Color(0xFF121722), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF343B47)), modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(project.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(project.createdAt, color = Color.Gray, fontSize = 11.sp)
+                        Text(project.videoPath, color = Color(0xFFB8C0CC), fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }

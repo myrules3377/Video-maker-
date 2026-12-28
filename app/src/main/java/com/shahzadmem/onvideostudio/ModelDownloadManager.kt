@@ -22,9 +22,9 @@ enum class StudioModel(
     ),
     IMAGE(
         "image_download_id",
-        "stable-diffusion-v1-5.safetensors",
+        "v1-5-pruned-emaonly.safetensors",
         "Stable Diffusion 1.5 Image Model",
-        "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/model.safetensors?download=true"
+        "https://huggingface.co/sd-legacy/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors?download=true"
     ),
     VIDEO(
         "video_download_id",

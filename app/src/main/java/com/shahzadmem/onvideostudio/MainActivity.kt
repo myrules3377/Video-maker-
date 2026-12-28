@@ -20,6 +20,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.media3.common.util.UnstableApi
 
 private data class CodeTheme(val name: String, val subtitle: String, val bg: Color, val ink: Color, val accent: Color)
 private val themes = listOf(
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun StudioApp() {
     var selectedTab by remember { mutableStateOf("Home") }
@@ -53,6 +56,10 @@ private fun StudioApp() {
     var showPreview by remember { mutableStateOf(false) }
     var analyzedPlan by remember { mutableStateOf<PromptPlan?>(null) }
     val theme = themes[selectedTheme]
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var renderStatus by remember { mutableStateOf("") }
+    var isRendering by remember { mutableStateOf(false) }
     MaterialTheme(colorScheme = darkColorScheme(primary = theme.accent, background = Color(0xFF07090D), surface = Color(0xFF11151D))) {
         Box(Modifier.fillMaxSize().background(Color(0xFF07090D))) {
             Column(Modifier.fillMaxSize()) {
@@ -61,7 +68,7 @@ private fun StudioApp() {
                     when {
                         showPreview -> PreviewScreen(onBack = { showPreview = false })
                         selectedTab == "Home" -> HomeScreen(theme, selectedTheme, onTheme = { selectedTheme = it }, onCreate = { selectedTab = "Create" }, onPreview = { showPreview = true })
-                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, { analyzedPlan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio) })
+                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, { analyzedPlan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio) }, renderStatus, isRendering) { plan -> scope.launch { isRendering = true; renderStatus = "Storyboard tayyar ho raha hai…"; try { val path = OfflineVideoRenderer.export(context, plan) { renderStatus = it }; renderStatus = "MP4 ready: $path" } catch (error: Exception) { renderStatus = "Export failed: ${error.message ?: "Unknown error"}" } finally { isRendering = false } } }
                         selectedTab == "Models" -> ModelsScreen()
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
@@ -140,7 +147,7 @@ private fun StudioApp() {
     }
 }
 
-@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit, plan: PromptPlan?, onAnalyze: () -> Unit) {
+@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit, plan: PromptPlan?, onAnalyze: () -> Unit, renderStatus: String, isRendering: Boolean, onGenerate: (PromptPlan) -> Unit) {
     var showAdvanced by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("CREATE STUDIO", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -191,6 +198,14 @@ private fun StudioApp() {
                     plan.sceneBeats.forEach { beat ->
                         Text(beat, color = Color(0xFFD6DCE5), fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Button(onClick = { onGenerate(plan) }, enabled = !isRendering, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF383838))) {
+                        Text(if (isRendering) "Rendering…" else "Generate Offline MP4 Draft", fontWeight = FontWeight.Bold)
+                    }
+                    if (renderStatus.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(renderStatus, color = if (renderStatus.startsWith("MP4 ready")) Color(0xFF8EF0B0) else Color.LightGray, fontSize = 11.sp)
+                    }
                 }
             }
         }
@@ -199,7 +214,7 @@ private fun StudioApp() {
             Column(Modifier.padding(14.dp)) {
                 Text("ENGINE STATUS", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(5.dp))
-                Text("On-device prompt organization is active. The app is moving to a server-free, on-device model workflow. Video rendering is not active in this phase.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+                Text("Offline storyboard-to-MP4 draft export is available. AI image generation, AI motion, voice and music runtimes are not connected yet.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(20.dp))

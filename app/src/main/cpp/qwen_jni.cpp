@@ -66,8 +66,7 @@ Java_com_shahzadmem_onvideostudio_QwenNative_generate(
 
         auto sampler_params = llama_sampler_chain_default_params();
         sampler = llama_sampler_chain_init(sampler_params);
-        llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.65f));
-        llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
         output.reserve(4096);
         for (int32_t i = 0; i < generation_limit; ++i) {
             const llama_token token = llama_sampler_sample(sampler, ctx, -1);

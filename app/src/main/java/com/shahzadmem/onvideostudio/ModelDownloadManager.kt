@@ -8,41 +8,66 @@ import android.database.Cursor
 
 data class ModelDownloadState(val status: String, val progress: Int, val downloadedBytes: Long, val totalBytes: Long)
 
-object ModelDownloadManager {
-    const val QWEN_FILE = "qwen2.5-1.5b-instruct-q5_k_m.gguf"
-    private const val PREFS = "model_downloads"
-    private const val QWEN_ID = "qwen_download_id"
-    private const val QWEN_URL = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q5_k_m.gguf?download=true"
+enum class StudioModel(
+    val key: String,
+    val fileName: String,
+    val title: String,
+    val url: String
+) {
+    PROMPT(
+        "prompt_download_id",
+        "qwen2.5-1.5b-instruct-q5_k_m.gguf",
+        "Qwen Prompt Model",
+        "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q5_k_m.gguf?download=true"
+    ),
+    IMAGE(
+        "image_download_id",
+        "stable-diffusion-v1-5.safetensors",
+        "Stable Diffusion 1.5 Image Model",
+        "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/model.safetensors?download=true"
+    ),
+    VIDEO(
+        "video_download_id",
+        "mobilei2v-hybrid_371.pth",
+        "MobileI2V Image-to-Video Model",
+        "https://huggingface.co/hustvl/MobileI2V/resolve/main/hybrid_371.pth?download=true"
+    )
+}
 
-    fun startQwenDownload(context: Context): Long {
+object ModelDownloadManager {
+    private const val PREFS = "model_downloads"
+
+    fun startDownload(context: Context, model: StudioModel): Long {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val previousId = prefs.getLong(QWEN_ID, -1L)
+        val previousId = prefs.getLong(model.key, -1L)
         if (previousId != -1L) {
             val previous = query(context, previousId)
             if (previous.status == "Downloading" || previous.status == "Queued" || previous.status == "Downloaded") return previousId
         }
-        val request = DownloadManager.Request(Uri.parse(QWEN_URL))
-            .setTitle("Qwen Prompt Model")
-            .setDescription("Downloading the local prompt-planning model")
+        val request = DownloadManager.Request(Uri.parse(model.url))
+            .setTitle(model.title)
+            .setDescription("Downloading model weights to this device")
             .setMimeType("application/octet-stream")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
-            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, QWEN_FILE)
+            .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, model.fileName)
         val id = manager.enqueue(request)
-        prefs.edit().putLong(QWEN_ID, id).apply()
+        prefs.edit().putLong(model.key, id).apply()
         return id
     }
 
-    fun qwenState(context: Context): ModelDownloadState {
-        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(QWEN_ID, -1L)
+    fun state(context: Context, model: StudioModel): ModelDownloadState {
+        val id = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(model.key, -1L)
         return if (id == -1L) ModelDownloadState("Not downloaded", 0, 0, 0) else query(context, id)
     }
 
+    fun qwenState(context: Context) = state(context, StudioModel.PROMPT)
+
     fun qwenModelPath(context: Context): String? {
         if (qwenState(context).status != "Downloaded") return null
-        return context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(QWEN_FILE)
+        return context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(StudioModel.PROMPT.fileName)
             ?.takeIf { it.exists() && it.length() > 0L }?.absolutePath
     }
 

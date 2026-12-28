@@ -215,19 +215,19 @@ private fun StudioApp() {
         Text("Tap each button to start downloading its model file over the internet.", color = Color(0xFF9CA5B4), fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         val promptState = states[StudioModel.PROMPT] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
-        ModelCard("Qwen 2.5 • 1.5B", "1. PROMPT MODEL", "Approx. 1.3 GB • GGUF Q5_K_M • prompt and scene planning weights.", promptState.status, promptState.progress, promptState.status !in listOf("Downloading", "Queued", "Downloaded"), if (promptState.status == "Downloaded") "Downloaded" else "Download Prompt Model") {
+        ModelCard("Qwen 2.5 • 1.5B", "1. PROMPT MODEL", "Approx. 1.1 GB • GGUF Q4_K_M • smaller prompt-model weights for mobile storage.", promptState.status, promptState.progress, promptState.status !in listOf("Downloading", "Queued", "Downloaded"), if (promptState.status == "Downloaded") "Downloaded" else "Download Prompt Model") {
             ModelDownloadManager.startDownload(context, StudioModel.PROMPT)
             notice = "Prompt model download started / queued."
         }
         Spacer(Modifier.height(12.dp))
         val imageState = states[StudioModel.IMAGE] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
-        ModelCard("Stable Diffusion 1.5", "2. IMAGE GENERATION MODEL", "Full model checkpoint • several GB. Downloading weights does not install an image-generation runtime.", imageState.status, imageState.progress, imageState.status !in listOf("Downloading", "Queued", "Downloaded"), if (imageState.status == "Downloaded") "Downloaded" else "Download Image Model") {
+        ModelCard("Stable Diffusion 1.5", "2. IMAGE GENERATION MODEL", "Full checkpoint • large download. Weights only; a compatible Android image runtime is still required.", imageState.status, imageState.progress, imageState.status !in listOf("Downloading", "Queued", "Downloaded"), if (imageState.status == "Downloaded") "Downloaded" else "Download Image Model") {
             ModelDownloadManager.startDownload(context, StudioModel.IMAGE)
             notice = "Image model download started / queued."
         }
         Spacer(Modifier.height(12.dp))
         val videoState = states[StudioModel.VIDEO] ?: ModelDownloadState("Not downloaded", 0, 0, 0)
-        ModelCard("MobileI2V • 0.27B", "3. IMAGE-TO-VIDEO MODEL", "MobileI2V hybrid_371.pth checkpoint • raw weights; the Android ONNX conversion/runtime is a separate requirement.", videoState.status, videoState.progress, videoState.status !in listOf("Downloading", "Queued", "Downloaded"), if (videoState.status == "Downloaded") "Downloaded" else "Download Video Model") {
+        ModelCard("MobileI2V • 0.27B", "3. IMAGE-TO-VIDEO MODEL", "MobileI2V checkpoint • raw weights only; ONNX components and Android runtime are still required.", videoState.status, videoState.progress, videoState.status !in listOf("Downloading", "Queued", "Downloaded"), if (videoState.status == "Downloaded") "Downloaded" else "Download Video Model") {
             ModelDownloadManager.startDownload(context, StudioModel.VIDEO)
             notice = "Image-to-video model download started / queued."
         }

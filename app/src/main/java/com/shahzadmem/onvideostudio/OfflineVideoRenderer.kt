@@ -44,7 +44,8 @@ object OfflineVideoRenderer {
             val item = MediaItem.Builder().setUri(file.toUri()).setImageDurationMs(perSceneMs).build()
             EditedMediaItem.Builder(item).setFrameRate(24).build()
         }
-        val composition = Composition.Builder(EditedMediaItemSequence.withVideoFrom(editedItems)).build()
+        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
+        val composition = Composition.Builder(sequence).build()
         val movies = File(context.getExternalFilesDir(android.os.Environment.DIRECTORY_MOVIES), "VideoStudio").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val output = File(movies, "Studio_${stamp}.mp4")
@@ -59,7 +60,7 @@ object OfflineVideoRenderer {
                 completed.completeExceptionally(exportException)
             }
         }).build()
-        try {
+        return try {
             transformer.start(composition, output.absolutePath)
             onStatus("Video render ho raha hai…")
             completed.await()

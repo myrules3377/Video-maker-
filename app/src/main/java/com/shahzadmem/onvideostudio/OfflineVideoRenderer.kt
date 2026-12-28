@@ -54,8 +54,7 @@ object OfflineVideoRenderer {
         onStatus("Offline music: soundtrack tayyar ho raha hai…")
         val musicFile = OfflineAudioTracks.createAmbientMusic(File(workDir, "ambient_music.wav"), 24)
         val musicItem = EditedMediaItem.Builder(MediaItem.fromUri(musicFile.toUri())).build()
-        val musicSequence = EditedMediaItemSequence.withAudioFrom(listOf(musicItem))
-            .buildUpon()
+        val musicSequence = EditedMediaItemSequence.Builder(listOf(musicItem))
             .setIsLooping(true)
             .build()
 
@@ -69,7 +68,7 @@ object OfflineVideoRenderer {
         val sequences = mutableListOf(videoSequence, musicSequence)
         if (narrationFile != null) {
             val narrationItem = EditedMediaItem.Builder(MediaItem.fromUri(narrationFile.toUri())).build()
-            sequences += EditedMediaItemSequence.withAudioFrom(listOf(narrationItem))
+            sequences += EditedMediaItemSequence.Builder(listOf(narrationItem)).build()
             onStatus("Offline voice: narration MP4 mein add ho rahi hai…")
         } else {
             onStatus("Offline voice: is device par offline TTS voice available nahi; music aur scene captions continue honge.")

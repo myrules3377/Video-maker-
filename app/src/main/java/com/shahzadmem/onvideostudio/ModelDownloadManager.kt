@@ -42,7 +42,7 @@ object ModelDownloadManager {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousId = prefs.getLong(model.key, -1L)
         if (previousId != -1L) {
-            val previous = query(context, previousId)
+            val previous = state(context, model)
             if (previous.status == "Downloading" || previous.status == "Queued" || previous.status == "Downloaded") return previousId
         }
         val request = DownloadManager.Request(Uri.parse(model.url))

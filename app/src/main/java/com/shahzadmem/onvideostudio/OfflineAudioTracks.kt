@@ -19,13 +19,12 @@ import kotlin.math.sin
 object OfflineAudioTracks {
     suspend fun createNarration(context: Context, text: String, output: File): File? {
         val initialized = CompletableDeferred<TextToSpeech?>()
-        val tts = TextToSpeech(context.applicationContext) { status ->
+        lateinit var tts: TextToSpeech
+        tts = TextToSpeech(context.applicationContext) { status ->
             if (!initialized.isCompleted) {
-                initialized.complete(if (status == TextToSpeech.SUCCESS) ttsHolder else null)
+                initialized.complete(if (status == TextToSpeech.SUCCESS) tts else null)
             }
         }
-        // Keep the engine reference available to the asynchronous initialization callback.
-        ttsHolder = tts
         return try {
             val engine = withTimeout(15_000L) { initialized.await() } ?: return null
             val offlineVoice = engine.voices
@@ -60,11 +59,8 @@ object OfflineAudioTracks {
             null
         } finally {
             tts.shutdown()
-            if (ttsHolder === tts) ttsHolder = null
         }
     }
-
-    @Volatile private var ttsHolder: TextToSpeech? = null
 
     /** Creates a gentle, royalty-free synthesized ambient bed as PCM WAV. */
     fun createAmbientMusic(output: File, durationSeconds: Int = 24): File {

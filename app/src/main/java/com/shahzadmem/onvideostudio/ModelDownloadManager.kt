@@ -45,6 +45,9 @@ object ModelDownloadManager {
             val previous = state(context, model)
             if (previous.status == "Downloading" || previous.status == "Queued" || previous.status == "Downloaded") return previousId
         }
+        val target = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.resolve(model.fileName)
+        // Remove a partial file from a previous failed attempt before retrying.
+        if (target?.exists() == true && previousId != -1L) runCatching { target.delete() }
         val request = DownloadManager.Request(Uri.parse(model.url))
             .setTitle(model.title)
             .setDescription("Downloading model weights to this device")
@@ -70,8 +73,18 @@ object ModelDownloadManager {
         if (expected == null || !expected.isFile || expected.length() <= 0L) {
             return ModelDownloadState("File missing — retry", 0, result.downloadedBytes, result.totalBytes)
         }
-        if (result.totalBytes > 0L && expected.length() < result.totalBytes) {
-            return ModelDownloadState("File incomplete — retry", 0, expected.length(), result.totalBytes)
+        if (result.totalBytes > 0L && expected.length() != result.totalBytes) {
+            return ModelDownloadState("File size mismatch — retry", 0, expected.length(), result.totalBytes)
+        }
+        // Reject HTML/error responses accidentally saved with a .gguf extension.
+        if (model == StudioModel.PROMPT) {
+            val isGguf = runCatching {
+                expected.inputStream().use { input ->
+                    val magic = ByteArray(4)
+                    input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
+                }
+            }.getOrDefault(false)
+            if (!isGguf) return ModelDownloadState("Invalid GGUF file — retry", 0, expected.length(), result.totalBytes)
         }
         return result
     }

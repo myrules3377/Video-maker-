@@ -1,9 +1,6 @@
 package com.shahzadmem.onvideostudio
 
 import android.content.Context
-import android.media.AudioFormat
-import android.media.AudioManager
-import android.media.AudioTrack
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -18,15 +15,13 @@ import kotlin.math.sin
 /** Small, fully local audio helpers. Speech uses an installed offline Android TTS voice when available. */
 object OfflineAudioTracks {
     suspend fun createNarration(context: Context, text: String, output: File): File? {
-        val initialized = CompletableDeferred<TextToSpeech?>()
-        lateinit var tts: TextToSpeech
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (!initialized.isCompleted) {
-                initialized.complete(if (status == TextToSpeech.SUCCESS) tts else null)
-            }
+        val initialized = CompletableDeferred<Boolean>()
+        val tts = TextToSpeech(context.applicationContext) { status ->
+            if (!initialized.isCompleted) initialized.complete(status == TextToSpeech.SUCCESS)
         }
         return try {
-            val engine = withTimeout(15_000L) { initialized.await() } ?: return null
+            if (!withTimeout(15_000L) { initialized.await() }) return null
+            val engine = tts
             val offlineVoice = engine.voices
                 ?.filter { !it.isNetworkConnectionRequired }
                 ?.sortedByDescending { it.locale.language == Locale.getDefault().language }

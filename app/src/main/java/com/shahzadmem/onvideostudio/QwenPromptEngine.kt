@@ -4,7 +4,6 @@ import android.content.Context
 import android.app.ActivityManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 private class QwenNative {
     external fun generate(modelPath: String, prompt: String, maxTokens: Int): String
@@ -24,7 +23,7 @@ object QwenPromptEngine {
             ?: throw IllegalStateException("Qwen model file is missing or invalid. Existing download was not changed.")
         val memory = ActivityManager.MemoryInfo()
         (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
-        if (memory.availMem < 850L * 1024L * 1024L) {
+        if (memory.availMem < 1250L * 1024L * 1024L) {
             throw IllegalStateException("Phone memory is busy. Close unused apps and try again; the model will not be downloaded again.")
         }
         val result = synchronized(lock) { native.generate(modelPath, prompt.take(2400), 160) }

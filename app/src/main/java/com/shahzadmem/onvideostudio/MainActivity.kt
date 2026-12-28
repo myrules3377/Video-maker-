@@ -68,7 +68,21 @@ private fun StudioApp() {
                     when {
                         showPreview -> PreviewScreen(onBack = { showPreview = false })
                         selectedTab == "Home" -> HomeScreen(theme, selectedTheme, onTheme = { selectedTheme = it }, onCreate = { selectedTab = "Create" }, onPreview = { showPreview = true })
-                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, { analyzedPlan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio) }, renderStatus, isRendering) { plan -> scope.launch { isRendering = true; renderStatus = "Storyboard tayyar ho raha hai…"; try { val path = OfflineVideoRenderer.export(context, plan) { renderStatus = it }; renderStatus = "MP4 ready: $path" } catch (error: Exception) { renderStatus = "Export failed: ${error.message ?: "Unknown error"}" } finally { isRendering = false } } }
+                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, {
+                            if (prompt.trim().length >= 8 && !isRendering) {
+                                val plan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio)
+                                analyzedPlan = plan
+                                scope.launch {
+                                    isRendering = true
+                                    try {
+                                        val result = StudioPipeline.generate(context, prompt, plan) { stage -> renderStatus = stage }
+                                        renderStatus = "MP4 ready: " + result.videoPath
+                                    } catch (error: Exception) {
+                                        renderStatus = "Generation failed: " + (error.message ?: "Unknown error")
+                                    } finally { isRendering = false }
+                                }
+                            }
+                        }, renderStatus, isRendering) { _ -> }
                         selectedTab == "Models" -> ModelsScreen()
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
@@ -182,7 +196,7 @@ private fun StudioApp() {
             Text("Default: cinematic • 30 seconds • 16:9. Change these in advanced settings.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp))
         }
                 Button(onClick = onAnalyze, enabled = prompt.length >= 8, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343434))) {
-            Text("Build My Video Plan", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(if (isRendering) "Generating..." else "Generate Video • One Tap", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         if (plan != null) {
             Spacer(Modifier.height(14.dp))

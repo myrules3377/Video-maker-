@@ -141,31 +141,41 @@ private fun StudioApp() {
 }
 
 @Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit, plan: PromptPlan?, onAnalyze: () -> Unit) {
+    var showAdvanced by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("CREATE STUDIO", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text("Describe your video", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Shape the idea before the generation engine is connected.", color = Color.Gray, fontSize = 12.sp)
+        Text("Write one idea. The studio prepares scenes and video direction automatically.", color = Color.Gray, fontSize = 12.sp)
         Spacer(Modifier.height(18.dp))
         Label("VIDEO IDEA / PROMPT")
         OutlinedTextField(value = prompt, onValueChange = onPrompt, modifier = Modifier.fillMaxWidth().height(142.dp), placeholder = { Text("A cinematic shot of a futuristic city at sunrise...", color = Color.Gray) }, shape = RoundedCornerShape(16.dp), colors = fieldColors(), maxLines = 5)
         Spacer(Modifier.height(16.dp))
-        Label("VISUAL STYLE")
-        ChoiceRow(listOf("Cinematic", "Realistic", "Anime", "3D"), style, onStyle)
-        Spacer(Modifier.height(16.dp))
-        Label("SCENE / ENVIRONMENT")
-        ChoiceRow(listOf("Futuristic city", "Nature", "Studio", "Fantasy"), scene, onScene)
-        Spacer(Modifier.height(16.dp))
-        Label("CAMERA MOVEMENT")
-        ChoiceRow(listOf("Slow cinematic push", "Pan", "Tracking", "Static"), camera, onCamera)
-        Spacer(Modifier.height(16.dp))
-        Label("VIDEO DURATION")
-        ChoiceRow(listOf("15 sec", "30 sec", "1 min", "5 min"), duration, onDuration)
-        Spacer(Modifier.height(16.dp))
-        Label("VIDEO FORMAT")
-        ChoiceRow(listOf("16:9", "9:16", "1:1"), ratio, onRatio)
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = onAnalyze, enabled = prompt.length >= 8, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343434))) {
-            Text("Analyze Prompt  •  On-device", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF151A23)).clickable { showAdvanced = !showAdvanced }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Advanced video settings", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (showAdvanced) "−" else "+", color = Color(0xFFFFD66B), fontSize = 20.sp)
+        }
+        if (showAdvanced) {
+            Spacer(Modifier.height(12.dp))
+            Label("VISUAL STYLE")
+            ChoiceRow(listOf("Cinematic", "Realistic", "Anime", "3D"), style, onStyle)
+            Spacer(Modifier.height(16.dp))
+            Label("SCENE / ENVIRONMENT")
+            ChoiceRow(listOf("Futuristic city", "Nature", "Studio", "Fantasy"), scene, onScene)
+            Spacer(Modifier.height(16.dp))
+            Label("CAMERA MOVEMENT")
+            ChoiceRow(listOf("Slow cinematic push", "Pan", "Tracking", "Static"), camera, onCamera)
+            Spacer(Modifier.height(16.dp))
+            Label("VIDEO DURATION")
+            ChoiceRow(listOf("15 sec", "30 sec", "1 min", "5 min"), duration, onDuration)
+            Spacer(Modifier.height(16.dp))
+            Label("VIDEO FORMAT")
+            ChoiceRow(listOf("16:9", "9:16", "1:1"), ratio, onRatio)
+            Spacer(Modifier.height(18.dp))
+        } else {
+            Text("Default: cinematic • 30 seconds • 16:9. Change these in advanced settings.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(vertical = 10.dp))
+        }
+                Button(onClick = onAnalyze, enabled = prompt.length >= 8, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343434))) {
+            Text("Build My Video Plan", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         if (plan != null) {
             Spacer(Modifier.height(14.dp))

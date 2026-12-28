@@ -49,6 +49,7 @@ private fun StudioApp() {
     var scene by remember { mutableStateOf("Futuristic city") }
     var camera by remember { mutableStateOf("Slow cinematic push") }
     var showPreview by remember { mutableStateOf(false) }
+    var analyzedPlan by remember { mutableStateOf<PromptPlan?>(null) }
     val theme = themes[selectedTheme]
     MaterialTheme(colorScheme = darkColorScheme(primary = theme.accent, background = Color(0xFF07090D), surface = Color(0xFF11151D))) {
         Box(Modifier.fillMaxSize().background(Color(0xFF07090D))) {
@@ -58,7 +59,7 @@ private fun StudioApp() {
                     when {
                         showPreview -> PreviewScreen(onBack = { showPreview = false })
                         selectedTab == "Home" -> HomeScreen(theme, selectedTheme, onTheme = { selectedTheme = it }, onCreate = { selectedTab = "Create" }, onPreview = { showPreview = true })
-                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it })
+                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it; analyzedPlan = null }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it }, analyzedPlan, { analyzedPlan = PromptPlanner.create(prompt, style, scene, camera, duration, ratio) })
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
                     }
@@ -136,7 +137,7 @@ private fun StudioApp() {
     }
 }
 
-@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit) {
+@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit, plan: PromptPlan?, onAnalyze: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("CREATE STUDIO", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text("Describe your video", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -160,15 +161,34 @@ private fun StudioApp() {
         Label("VIDEO FORMAT")
         ChoiceRow(listOf("16:9", "9:16", "1:1"), ratio, onRatio)
         Spacer(Modifier.height(18.dp))
+        Button(onClick = onAnalyze, enabled = prompt.length >= 8, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343434))) {
+            Text("Analyze Prompt  •  On-device", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        if (plan != null) {
+            Spacer(Modifier.height(14.dp))
+            Surface(color = Color(0xFF121A20), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFF42634F))) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("PROMPT PLAN • LOCAL", color = Color(0xFF8EF0B0), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Spacer(Modifier.height(7.dp))
+                    Text(plan.summary, color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("${plan.visualStyle}  •  ${plan.environment}", color = Color(0xFFFFD66B), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${plan.duration}  •  ${plan.aspectRatio}  •  ${plan.cameraLanguage}", color = Color.LightGray, fontSize = 10.sp)
+                    Spacer(Modifier.height(10.dp))
+                    plan.sceneBeats.forEach { beat ->
+                        Text(beat, color = Color(0xFFD6DCE5), fontSize = 11.sp, modifier = Modifier.padding(vertical = 3.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         Surface(color = Color(0xFF171A20), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, Color(0xFF343B47))) {
             Column(Modifier.padding(14.dp)) {
                 Text("ENGINE STATUS", color = Color(0xFFFFD66B), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(5.dp))
-                Text("AI generation will be integrated in Phase 2. No fake progress or placeholder video generation.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
+                Text("On-device prompt organization is active. The self-hosted open-source language model service is being prepared separately. Video rendering is not active in this phase.", color = Color(0xFFB8C0CC), fontSize = 12.sp)
             }
         }
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = {}, enabled = prompt.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFD66B), contentColor = Color.Black, disabledContainerColor = Color(0xFF343434))) { Text("Generation Engine — Coming in Phase 2", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(20.dp))
     }
 }

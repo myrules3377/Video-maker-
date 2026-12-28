@@ -46,6 +46,8 @@ private fun StudioApp() {
     var style by remember { mutableStateOf("Cinematic") }
     var ratio by remember { mutableStateOf("16:9") }
     var duration by remember { mutableStateOf("30 sec") }
+    var scene by remember { mutableStateOf("Futuristic city") }
+    var camera by remember { mutableStateOf("Slow cinematic push") }
     var showPreview by remember { mutableStateOf(false) }
     val theme = themes[selectedTheme]
     MaterialTheme(colorScheme = darkColorScheme(primary = theme.accent, background = Color(0xFF07090D), surface = Color(0xFF11151D))) {
@@ -56,7 +58,7 @@ private fun StudioApp() {
                     when {
                         showPreview -> PreviewScreen(onBack = { showPreview = false })
                         selectedTab == "Home" -> HomeScreen(theme, selectedTheme, onTheme = { selectedTheme = it }, onCreate = { selectedTab = "Create" }, onPreview = { showPreview = true })
-                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it })
+                        selectedTab == "Create" -> CreateScreen(prompt, { prompt = it }, style, { style = it }, ratio, { ratio = it }, duration, { duration = it }, scene, { scene = it }, camera, { camera = it })
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
                     }
@@ -134,7 +136,7 @@ private fun StudioApp() {
     }
 }
 
-@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit) {
+@Composable private fun CreateScreen(prompt: String, onPrompt: (String) -> Unit, style: String, onStyle: (String) -> Unit, ratio: String, onRatio: (String) -> Unit, duration: String, onDuration: (String) -> Unit, scene: String, onScene: (String) -> Unit, camera: String, onCamera: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("CREATE STUDIO", color = Color(0xFFFFD66B), fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text("Describe your video", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -145,6 +147,12 @@ private fun StudioApp() {
         Spacer(Modifier.height(16.dp))
         Label("VISUAL STYLE")
         ChoiceRow(listOf("Cinematic", "Realistic", "Anime", "3D"), style, onStyle)
+        Spacer(Modifier.height(16.dp))
+        Label("SCENE / ENVIRONMENT")
+        ChoiceRow(listOf("Futuristic city", "Nature", "Studio", "Fantasy"), scene, onScene)
+        Spacer(Modifier.height(16.dp))
+        Label("CAMERA MOVEMENT")
+        ChoiceRow(listOf("Slow cinematic push", "Pan", "Tracking", "Static"), camera, onCamera)
         Spacer(Modifier.height(16.dp))
         Label("VIDEO DURATION")
         ChoiceRow(listOf("15 sec", "30 sec", "1 min", "5 min"), duration, onDuration)

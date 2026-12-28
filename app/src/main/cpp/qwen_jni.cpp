@@ -2,6 +2,9 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <mutex>
+
+static std::once_flag llama_backend_once;
 #include "llama.h"
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -22,7 +25,7 @@ Java_com_shahzadmem_onvideostudio_QwenNative_generate(
         "<|im_end|>\n<|im_start|>user\n" + std::string(user_prompt) +
         "\nCreate a coherent cinematic scene sequence.\n<|im_end|>\n<|im_start|>assistant\n";
 
-    llama_backend_init();
+    std::call_once(llama_backend_once, []() { llama_backend_init(); });
     std::string output;
     llama_model *model = nullptr;
     llama_context *ctx = nullptr;
@@ -90,7 +93,6 @@ Java_com_shahzadmem_onvideostudio_QwenNative_generate(
     if (batch.token) llama_batch_free(batch);
     if (ctx) llama_free(ctx);
     if (model) llama_model_free(model);
-    llama_backend_free();
     env->ReleaseStringUTFChars(modelPath, model_path);
     env->ReleaseStringUTFChars(inputPrompt, user_prompt);
     return env->NewStringUTF(output.c_str());

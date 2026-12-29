@@ -53,9 +53,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private data class CaptionSegment(val id: Long, val text: String, val startMs: Long, val endMs: Long)
+internal data class CaptionSegment(val id: Long, val text: String, val startMs: Long, val endMs: Long)
 
-private data class EditorClip(val uri: Uri, val name: String, val mime: String, val trimStartMs: Long = 0L, val trimEndMs: Long = 0L, val photoDurationMs: Long = 3_000L) {
+internal data class EditorClip(val uri: Uri, val name: String, val mime: String, val trimStartMs: Long = 0L, val trimEndMs: Long = 0L, val photoDurationMs: Long = 3_000L) {
     val isImage: Boolean get() = mime.startsWith("image/")
     val isVideo: Boolean get() = mime.startsWith("video/")
     val isAudio: Boolean get() = mime.startsWith("audio/")
@@ -414,7 +414,7 @@ private fun createDipToBlackFrame(context: Context): File {
 }
 
 @OptIn(UnstableApi::class)
-private suspend fun exportTimeline(
+internal suspend fun exportTimeline(
     context: Context,
     clips: List<EditorClip>,
     overlayTracks: List<List<EditorClip>>,
@@ -551,4 +551,3 @@ private fun persistOverlayTracks(context: Context, tracks: List<List<EditorClip>
     }
     context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).edit().putString("extraOverlayTracks", json.toString()).apply()
 }
-

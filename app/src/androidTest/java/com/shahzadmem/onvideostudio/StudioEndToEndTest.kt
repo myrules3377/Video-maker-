@@ -90,7 +90,7 @@ class StudioEndToEndTest {
         assertNotNull("Launcher activity not found", launch)
         launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
         instrumentation.context.startActivity(launch)
-        assertTrue("Home screen did not load", device.wait(UntilCompat.hasText("Your ideas. Your next film."), 10000))
+        assertTrue("Home screen did not load", device.findObject(By.text("Your ideas. Your next film."))?.waitForExists(10000) == true)
 
         val tabs = listOf(
             "Create" to "Describe your video",
@@ -103,15 +103,9 @@ class StudioEndToEndTest {
             val tabObject = device.findObject(By.text(tab))
             assertNotNull("Missing navigation tab: $tab", tabObject)
             tabObject.click()
-            assertTrue("$tab screen did not open", device.wait(UntilCompat.hasText(heading), 8000))
+            assertTrue("$tab screen did not open", device.findObject(By.text(heading))?.waitForExists(8000) == true)
         }
         device.pressBack()
     }
 }
 
-private object UntilCompat {
-    fun hasText(value: String): androidx.test.uiautomator.SearchCondition<Boolean> =
-        object : androidx.test.uiautomator.SearchCondition<Boolean>() {
-            override fun apply(device: UiDevice): Boolean = device.hasObject(By.text(value))
-        }
-}

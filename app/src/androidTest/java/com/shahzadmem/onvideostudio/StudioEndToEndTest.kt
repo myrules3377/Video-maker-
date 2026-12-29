@@ -73,9 +73,17 @@ class StudioEndToEndTest {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(output.absolutePath)
-            val frame = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            assertNotNull("Exported MP4 cannot be decoded for playback", frame)
-            frame!!.recycle()
+            val activeFrame = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            assertNotNull("Exported MP4 cannot be decoded for playback", activeFrame)
+            val activeWhitePixels = countBrightCaptionPixels(activeFrame!!)
+            activeFrame.recycle()
+            assertTrue("Timed caption was not visibly rendered into the active video frame: $activeWhitePixels", activeWhitePixels > 10)
+
+            val inactiveFrame = retriever.getFrameAtTime(1_900_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            assertNotNull("Exported MP4 could not decode the frame after caption end", inactiveFrame)
+            val inactiveWhitePixels = countBrightCaptionPixels(inactiveFrame!!)
+            inactiveFrame.recycle()
+            assertTrue("Caption timing did not end; active=$activeWhitePixels inactive=$inactiveWhitePixels", inactiveWhitePixels < activeWhitePixels)
         } finally {
             retriever.release()
         }
@@ -109,3 +117,20 @@ class StudioEndToEndTest {
     }
 }
 
+
+private fun countBrightCaptionPixels(bitmap: android.graphics.Bitmap): Int {
+    var count = 0
+    val left = bitmap.width / 8
+    val right = bitmap.width * 7 / 8
+    val top = bitmap.height * 2 / 3
+    for (y in top until bitmap.height) {
+        for (x in left until right) {
+            val pixel = bitmap.getPixel(x, y)
+            val red = android.graphics.Color.red(pixel)
+            val green = android.graphics.Color.green(pixel)
+            val blue = android.graphics.Color.blue(pixel)
+            if (red > 225 && green > 225 && blue > 225) count++
+        }
+    }
+    return count
+}

@@ -6,11 +6,11 @@ import android.graphics.Color as AndroidColor
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.text.Spannable
-import androidx.media3.common.Effects
+import androidx.media3.transformer.Effects
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.OverlayEffect
-import androidx.media3.effect.StaticOverlaySettings
+import androidx.media3.effect.OverlaySettings
 import androidx.media3.effect.TextOverlay
 import android.net.Uri
 import android.os.Environment
@@ -389,7 +389,7 @@ private suspend fun exportTimeline(
     if (caption.isNotBlank()) {
         val styledCaption = SpannableString(caption.trim())
         styledCaption.setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, styledCaption.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        val captionSettings = StaticOverlaySettings.Builder()
+        val captionSettings = OverlaySettings.Builder()
             .setBackgroundFrameAnchor(0f, -0.82f)
             .setOverlayFrameAnchor(0f, -0.82f)
             .build()

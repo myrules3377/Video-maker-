@@ -50,9 +50,11 @@ jobs:
           emulator-boot-timeout: 600
           script: |
             gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            gradle :app:installDebug --no-daemon --stacktrace
             mkdir -p dist/screenshots
-            adb shell monkey -p com.shahzadmem.onvideostudio 1
-            sleep 5
+            adb shell am force-stop com.shahzadmem.onvideostudio || true
+            adb shell am start -n com.shahzadmem.onvideostudio/.MainActivity
+            sleep 8
             adb exec-out screencap -p > dist/screenshots/01-home-screen.png
             adb shell input tap 270 1850
             sleep 2

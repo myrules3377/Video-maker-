@@ -53,6 +53,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private data class CaptionSegment(val id: Long, val text: String, val startMs: Long, val endMs: Long)
+
 private data class EditorClip(val uri: Uri, val name: String, val mime: String, val trimStartMs: Long = 0L, val trimEndMs: Long = 0L, val photoDurationMs: Long = 3_000L) {
     val isImage: Boolean get() = mime.startsWith("image/")
     val isVideo: Boolean get() = mime.startsWith("video/")
@@ -68,13 +70,15 @@ fun TimelineEditorScreen() {
     var overlayClips by remember { mutableStateOf(restoreVisualClips(context, "overlayVisual")) }
     var audioClips by remember { mutableStateOf(restoreAudioClips(context)) }
     val editorSettings = remember { context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE) }
-    var caption by remember { mutableStateOf(editorSettings.getString("caption", "") ?: "") }
+    var captions by remember { mutableStateOf(restoreCaptions(context)) }
+    var captionDraft by remember { mutableStateOf("") }
+    var captionStart by remember { mutableStateOf("0") }
+    var captionEnd by remember { mutableStateOf("3000") }
     var visualEffect by remember { mutableStateOf(editorSettings.getString("effect", "None") ?: "None") }
     var dipToBlack by remember { mutableStateOf(editorSettings.getBoolean("dipToBlack", false)) }
     LaunchedEffect(visualClips, overlayClips, audioClips) { persistEditorProject(context, visualClips, overlayClips, audioClips) }
-    LaunchedEffect(caption, visualEffect, dipToBlack) {
-        editorSettings.edit().putString("caption", caption).putString("effect", visualEffect).putBoolean("dipToBlack", dipToBlack).apply()
-    }
+    LaunchedEffect(visualEffect, dipToBlack) { editorSettings.edit().putString("effect", visualEffect).putBoolean("dipToBlack", dipToBlack).apply() }
+    LaunchedEffect(captions) { persistCaptions(context, captions) }
     var status by remember { mutableStateOf("Import photos or videos to start an edit.") }
     var exporting by remember { mutableStateOf(false) }
 
@@ -234,8 +238,26 @@ fun TimelineEditorScreen() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Text("CAPTIONS & VIDEO EFFECTS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        OutlinedTextField(value = caption, onValueChange = { caption = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("Caption (burned into export)") }, singleLine = true)
+        Text("TIMED CAPTIONS / SUBTITLES", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("Set subtitle start and end on the project timeline (milliseconds).", color = Color.Gray, fontSize = 10.sp)
+        OutlinedTextField(value = captionDraft, onValueChange = { captionDraft = it.take(180) }, modifier = Modifier.fillMaxWidth(), label = { Text("Subtitle text") })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = captionStart, onValueChange = { captionStart = it.filter(Char::isDigit).take(8) }, modifier = Modifier.weight(1f), label = { Text("Start ms") }, singleLine = true)
+            OutlinedTextField(value = captionEnd, onValueChange = { captionEnd = it.filter(Char::isDigit).take(8) }, modifier = Modifier.weight(1f), label = { Text("End ms") }, singleLine = true)
+        }
+        Button(onClick = {
+            val start = captionStart.toLongOrNull()
+            val end = captionEnd.toLongOrNull()
+            if (captionDraft.isBlank() || start == null || end == null || end <= start) status = "Enter subtitle text and a valid end time."
+            else { captions = captions + CaptionSegment(System.currentTimeMillis(), captionDraft.trim(), start, end); captionDraft = ""; status = "Timed subtitle added." }
+        }, modifier = Modifier.fillMaxWidth()) { Text("＋ Add Timed Subtitle") }
+        captions.forEach { item ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${item.startMs}–${item.endMs} ms  ${item.text}", color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { captions = captions.filterNot { it.id == item.id } }) { Text("Delete", color = Color(0xFFFF8C8C)) }
+            }
+        }
+        Text("VIDEO EFFECTS & TRANSITIONS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Filter", color = Color.Gray, fontSize = 11.sp)
@@ -262,7 +284,7 @@ fun TimelineEditorScreen() {
                 status = "Preparing the timeline export…"
                 scope.launch {
                     try {
-                        val result = exportTimeline(context, visualClips, overlayClips, audioClips, caption, visualEffect, dipToBlack) { status = it }
+                        val result = exportTimeline(context, visualClips, overlayClips, audioClips, captions, visualEffect, dipToBlack) { status = it }
                         status = "MP4 ready: $result"
                     } catch (error: Exception) {
                         status = "Export failed: ${error.message ?: "Unknown error"}"
@@ -378,7 +400,7 @@ private suspend fun exportTimeline(
     clips: List<EditorClip>,
     overlayClips: List<EditorClip>,
     audio: List<EditorClip>,
-    caption: String,
+    captions: List<CaptionSegment>,
     visualEffect: String,
     dipToBlack: Boolean,
     onStatus: (String) -> Unit
@@ -386,18 +408,20 @@ private suspend fun exportTimeline(
     val videoEffects = mutableListOf<androidx.media3.common.Effect>()
     if (visualEffect == "Bright") videoEffects += Brightness(0.12f)
     if (visualEffect == "High Contrast") videoEffects += Contrast(0.22f)
-    if (caption.isNotBlank()) {
-        val styledCaption = SpannableString(caption.trim())
-        styledCaption.setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, styledCaption.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        val captionSettings = OverlaySettings.Builder()
-            .setBackgroundFrameAnchor(0f, -0.82f)
-            .setOverlayFrameAnchor(0f, -0.82f)
-            .build()
-        videoEffects += OverlayEffect(listOf(TextOverlay.createStaticTextOverlay(styledCaption, captionSettings)))
-    }
     val visualItems = mutableListOf<EditedMediaItem>()
     val blackFrame = if (dipToBlack && clips.size > 1) createDipToBlackFrame(context) else null
+    var projectCursorMs = 0L
     clips.forEachIndexed { index, clip ->
+        val sourceDurationMs = if (clip.isImage) clip.photoDurationMs else getVideoDurationMs(context, clip)
+        val durationMs = if (clip.isImage) clip.photoDurationMs else ((if (clip.trimEndMs > 0L) clip.trimEndMs else sourceDurationMs) - clip.trimStartMs).coerceAtLeast(0L)
+        val localOverlays = captions.mapNotNull { caption ->
+            val localStart = (caption.startMs - projectCursorMs).coerceAtLeast(0L)
+            val localEnd = (caption.endMs - projectCursorMs).coerceAtMost(durationMs)
+            if (localEnd <= localStart || caption.startMs >= projectCursorMs + durationMs || caption.endMs <= projectCursorMs) null
+            else createTimedCaptionOverlay(caption.text, localStart * 1000L, localEnd * 1000L)
+        }
+        val clipEffects = videoEffects.toMutableList()
+        if (localOverlays.isNotEmpty()) clipEffects += OverlayEffect(localOverlays)
         val mediaItem = if (clip.isImage) {
             MediaItem.Builder().setUri(clip.uri).setImageDurationMs(clip.photoDurationMs).build()
         } else {
@@ -408,8 +432,9 @@ private suspend fun exportTimeline(
             MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(clipping).build()
         }
         visualItems += EditedMediaItem.Builder(mediaItem)
-            .apply { if (clip.isImage) setFrameRate(30); if (videoEffects.isNotEmpty()) setEffects(Effects(emptyList(), videoEffects)) }
+            .apply { if (clip.isImage) setFrameRate(30); if (clipEffects.isNotEmpty()) setEffects(Effects(emptyList(), clipEffects)) }
             .build()
+        projectCursorMs += durationMs
         if (blackFrame != null && index < clips.lastIndex) {
             val dipItem = MediaItem.Builder().setUri(Uri.fromFile(blackFrame)).setImageDurationMs(250L).build()
             visualItems += EditedMediaItem.Builder(dipItem).setFrameRate(30).build()
@@ -457,5 +482,27 @@ private suspend fun exportTimeline(
     } catch (error: Exception) {
         output.delete()
         throw error
+    }
+}
+
+private fun persistCaptions(context: Context, captions: List<CaptionSegment>) {
+    val json = org.json.JSONArray().apply { captions.forEach { item -> put(org.json.JSONObject().apply { put("id", item.id); put("text", item.text); put("start", item.startMs); put("end", item.endMs) }) } }
+    context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).edit().putString("captions", json.toString()).apply()
+}
+private fun restoreCaptions(context: Context): List<CaptionSegment> = runCatching {
+    val json = org.json.JSONArray(context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString("captions", "[]") ?: "[]")
+    List(json.length()) { i -> json.getJSONObject(i).let { CaptionSegment(it.optLong("id"), it.optString("text"), it.optLong("start"), it.optLong("end")) } }
+}.getOrDefault(emptyList())
+private fun getVideoDurationMs(context: Context, clip: EditorClip): Long {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try { retriever.setDataSource(context, clip.uri); retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: clip.trimEndMs }
+    catch (_: Exception) { clip.trimEndMs } finally { runCatching { retriever.release() } }
+}
+private fun createTimedCaptionOverlay(text: String, startUs: Long, endUs: Long): TextOverlay {
+    val styled = SpannableString(text).apply { setSpan(ForegroundColorSpan(AndroidColor.WHITE), 0, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    val settings = OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.82f).setOverlayFrameAnchor(0f, -0.82f).build()
+    return object : TextOverlay() {
+        override fun getText(presentationTimeUs: Long): SpannableString = if (presentationTimeUs in startUs until endUs) styled else SpannableString("")
+        override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings = settings
     }
 }

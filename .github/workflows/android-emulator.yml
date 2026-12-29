@@ -61,6 +61,10 @@ jobs:
             adb shell mkdir -p /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Download/test-fixtures
             adb push app/build/test-fixtures/. /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Download/test-fixtures/
             gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            mkdir -p dist/rendered-output
+            adb pull /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Movies/VideoStudio dist/rendered-output/
+            ls -lh dist/rendered-output/VideoStudio/
+            ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name -of json dist/rendered-output/VideoStudio/*.mp4 | tee dist/rendered-output/ffprobe-report.json
             mkdir -p dist/screenshots
             adb shell am force-stop com.shahzadmem.onvideostudio || true
             adb shell am start -n com.shahzadmem.onvideostudio/.MainActivity
@@ -97,6 +101,13 @@ jobs:
         with:
           name: shahzad-video-studio-emulator-verified-apk
           path: dist/Shahzad-Video-Studio-Lite-install.zip
+      - name: Upload rendered MP4 test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahzad-video-studio-rendered-mp4-test
+          path: dist/rendered-output/
+          if-no-files-found: warn
       - name: Upload real emulator screenshots
         if: always()
         uses: actions/upload-artifact@v4

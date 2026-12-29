@@ -65,12 +65,13 @@ fun TimelineEditorScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var visualClips by remember { mutableStateOf(restoreVisualClips(context)) }
+    var overlayClips by remember { mutableStateOf(restoreVisualClips(context, "overlayVisual")) }
     var audioClips by remember { mutableStateOf(restoreAudioClips(context)) }
     val editorSettings = remember { context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE) }
     var caption by remember { mutableStateOf(editorSettings.getString("caption", "") ?: "") }
     var visualEffect by remember { mutableStateOf(editorSettings.getString("effect", "None") ?: "None") }
     var dipToBlack by remember { mutableStateOf(editorSettings.getBoolean("dipToBlack", false)) }
-    LaunchedEffect(visualClips, audioClips) { persistEditorProject(context, visualClips, audioClips) }
+    LaunchedEffect(visualClips, overlayClips, audioClips) { persistEditorProject(context, visualClips, overlayClips, audioClips) }
     LaunchedEffect(caption, visualEffect, dipToBlack) {
         editorSettings.edit().putString("caption", caption).putString("effect", visualEffect).putBoolean("dipToBlack", dipToBlack).apply()
     }
@@ -91,6 +92,19 @@ fun TimelineEditorScreen() {
         visualClips = (visualClips + accepted).distinctBy { it.uri }
         status = if (accepted.isEmpty()) "No supported photo/video files were selected." else "${accepted.size} media item(s) added."
     }
+    val overlayPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val accepted = uris.mapNotNull { uri ->
+            runCatching {
+                val mime = context.contentResolver.getType(uri) ?: ""
+                if (!mime.startsWith("image/") && !mime.startsWith("video/")) return@runCatching null
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                EditorClip(uri, displayName(context, uri), mime)
+            }.getOrNull()
+        }
+        overlayClips = (overlayClips + accepted).distinctBy { it.uri }
+        status = if (accepted.isEmpty()) "No overlay media selected." else "${accepted.size} overlay clip(s) added."
+    }
+
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val accepted = uris.mapNotNull { uri ->
             val mime = context.contentResolver.getType(uri) ?: ""
@@ -121,9 +135,10 @@ fun TimelineEditorScreen() {
             Text("Project: ${visualClips.size} clips", color = Color(0xFF9CA5B4), fontSize = 11.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = {
                 visualClips = emptyList()
+                overlayClips = emptyList()
                 audioClips = emptyList()
                 status = "Timeline cleared. Your next edit can start fresh."
-            }, enabled = visualClips.isNotEmpty() || audioClips.isNotEmpty()) {
+            }, enabled = visualClips.isNotEmpty() || overlayClips.isNotEmpty() || audioClips.isNotEmpty()) {
                 Text("Clear Project", color = Color(0xFFFF8C8C), fontSize = 11.sp)
             }
         }
@@ -194,6 +209,18 @@ fun TimelineEditorScreen() {
             }
         }
         Spacer(Modifier.height(18.dp))
+        Text("OVERLAY VIDEO TRACK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        Text("Add a second visual sequence that plays over the main track.", color = Color.Gray, fontSize = 10.sp)
+        OutlinedButton(onClick = { overlayPicker.launch(arrayOf("image/*", "video/*")) }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.dp, Color(0xFF8C713D))) {
+            Text("＋ Add Overlay Media", color = Color(0xFFFFD66B), fontSize = 11.sp)
+        }
+        overlayClips.forEachIndexed { index, clip ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${index + 1}. ${clip.name}", color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                TextButton(onClick = { overlayClips = overlayClips.filterNot { it.uri == clip.uri } }) { Text("Remove", color = Color(0xFFFF8C8C), fontSize = 10.sp) }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text("AUDIO TRACKS • MULTI-LAYER MIX", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
         if (audioClips.isEmpty()) Text("Add multiple music / voice-over tracks; they are mixed together.", color = Color.Gray, fontSize = 10.sp)
@@ -235,7 +262,7 @@ fun TimelineEditorScreen() {
                 status = "Preparing the timeline export…"
                 scope.launch {
                     try {
-                        val result = exportTimeline(context, visualClips, audioClips, caption, visualEffect, dipToBlack) { status = it }
+                        val result = exportTimeline(context, visualClips, overlayClips, audioClips, caption, visualEffect, dipToBlack) { status = it }
                         status = "MP4 ready: $result"
                     } catch (error: Exception) {
                         status = "Export failed: ${error.message ?: "Unknown error"}"
@@ -259,7 +286,7 @@ fun TimelineEditorScreen() {
 
 private const val EDITOR_PREFS = "timeline_editor_project"
 
-private fun persistEditorProject(context: Context, clips: List<EditorClip>, audio: List<EditorClip>) {
+private fun persistEditorProject(context: Context, clips: List<EditorClip>, overlay: List<EditorClip>, audio: List<EditorClip>) {
     runCatching {
         val visual = org.json.JSONArray()
         clips.forEach { clip ->
@@ -283,13 +310,14 @@ private fun persistEditorProject(context: Context, clips: List<EditorClip>, audi
         }.toString()
         context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).edit()
             .putString("visual", visual.toString())
+            .putString("overlayVisual", editorClipsJson(overlay))
             .putString("audio", audioJson)
             .apply()
     }
 }
 
-private fun restoreVisualClips(context: Context): List<EditorClip> = runCatching {
-    val raw = context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString("visual", "[]") ?: "[]"
+private fun restoreVisualClips(context: Context, key: String = "visual"): List<EditorClip> = runCatching {
+    val raw = context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString(key, "[]") ?: "[]"
     val json = org.json.JSONArray(raw)
     List(json.length()) { index ->
         val item = json.getJSONObject(index)
@@ -303,6 +331,13 @@ private fun restoreVisualClips(context: Context): List<EditorClip> = runCatching
         )
     }
 }.getOrDefault(emptyList())
+
+private fun editorClipsJson(clips: List<EditorClip>): String = org.json.JSONArray().apply {
+    clips.forEach { clip -> put(org.json.JSONObject().apply {
+        put("uri", clip.uri.toString()); put("name", clip.name); put("mime", clip.mime)
+        put("in", clip.trimStartMs); put("out", clip.trimEndMs); put("photoDuration", clip.photoDurationMs)
+    }) }
+}.toString()
 
 private fun restoreAudioClips(context: Context): List<EditorClip> = runCatching {
     val raw = context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE).getString("audio", null) ?: return emptyList()
@@ -341,6 +376,7 @@ private fun createDipToBlackFrame(context: Context): File {
 private suspend fun exportTimeline(
     context: Context,
     clips: List<EditorClip>,
+    overlayClips: List<EditorClip>,
     audio: List<EditorClip>,
     caption: String,
     visualEffect: String,
@@ -381,6 +417,21 @@ private suspend fun exportTimeline(
     }
     val visualSequence = EditedMediaItemSequence.Builder(visualItems).build()
     val sequences = mutableListOf(visualSequence)
+    if (overlayClips.isNotEmpty()) {
+        val overlayItems = overlayClips.map { clip ->
+            val overlayMedia = if (clip.isImage) {
+                MediaItem.Builder().setUri(clip.uri).setImageDurationMs(clip.photoDurationMs).build()
+            } else {
+                val trim = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.trimStartMs)
+                    .apply { if (clip.trimEndMs > 0L) setEndPositionMs(clip.trimEndMs) }.build()
+                MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(trim).build()
+            }
+            EditedMediaItem.Builder(overlayMedia)
+                .apply { if (clip.isImage) setFrameRate(30); if (videoEffects.isNotEmpty()) setEffects(Effects(emptyList(), videoEffects)) }
+                .build()
+        }
+        sequences += EditedMediaItemSequence.Builder(overlayItems).build()
+    }
     audio.forEach { track ->
         val audioItem = EditedMediaItem.Builder(MediaItem.fromUri(track.uri)).build()
         sequences += EditedMediaItemSequence.Builder(listOf(audioItem)).build()

@@ -66,10 +66,14 @@ fun TimelineEditorScreen() {
     val scope = rememberCoroutineScope()
     var visualClips by remember { mutableStateOf(restoreVisualClips(context)) }
     var audioClips by remember { mutableStateOf(restoreAudioClips(context)) }
-    var caption by remember { mutableStateOf("") }
-    var visualEffect by remember { mutableStateOf("None") }
-    var dipToBlack by remember { mutableStateOf(false) }
+    val editorSettings = remember { context.getSharedPreferences(EDITOR_PREFS, Context.MODE_PRIVATE) }
+    var caption by remember { mutableStateOf(editorSettings.getString("caption", "") ?: "") }
+    var visualEffect by remember { mutableStateOf(editorSettings.getString("effect", "None") ?: "None") }
+    var dipToBlack by remember { mutableStateOf(editorSettings.getBoolean("dipToBlack", false)) }
     LaunchedEffect(visualClips, audioClips) { persistEditorProject(context, visualClips, audioClips) }
+    LaunchedEffect(caption, visualEffect, dipToBlack) {
+        editorSettings.edit().putString("caption", caption).putString("effect", visualEffect).putBoolean("dipToBlack", dipToBlack).apply()
+    }
     var status by remember { mutableStateOf("Import photos or videos to start an edit.") }
     var exporting by remember { mutableStateOf(false) }
 

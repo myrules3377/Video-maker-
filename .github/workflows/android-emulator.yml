@@ -48,7 +48,20 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 600
-          script: gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            mkdir -p dist/screenshots
+            adb shell monkey -p com.shahzadmem.onvideostudio 1
+            sleep 5
+            adb exec-out screencap -p > dist/screenshots/01-home-screen.png
+            adb shell input tap 270 1850
+            sleep 2
+            adb exec-out screencap -p > dist/screenshots/02-create-screen.png
+            adb shell input tap 450 1850
+            sleep 3
+            adb exec-out screencap -p > dist/screenshots/03-editor-screen.png
+            adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/window.xml dist/screenshots/ui-hierarchy.xml >/dev/null 2>&1 || true
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Package APK
@@ -64,6 +77,13 @@ jobs:
         with:
           name: shahzad-video-studio-emulator-verified-apk
           path: dist/Shahzad-Video-Studio-Lite-install.zip
+      - name: Upload real emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahzad-video-studio-real-screenshots
+          path: dist/screenshots/
+          if-no-files-found: warn
       - name: Upload emulator test reports
         if: always()
         uses: actions/upload-artifact@v4

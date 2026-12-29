@@ -38,7 +38,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
           mkdir -p app/build/test-fixtures
-          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=30" -t 4 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart app/build/test-fixtures/fixture-video.mp4
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=0x202020:s=640x360:r=30" -t 4 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart app/build/test-fixtures/fixture-video.mp4
           ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:sample_rate=44100" -t 2 -c:a pcm_s16le app/build/test-fixtures/fixture-audio-440.wav
           ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=660:sample_rate=44100" -t 2 -c:a pcm_s16le app/build/test-fixtures/fixture-audio-660.wav
       - name: Enable KVM
@@ -74,6 +74,14 @@ jobs:
             adb exec-out screencap -p > dist/screenshots/03-editor-screen.png
             adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
             adb pull /sdcard/window.xml dist/screenshots/ui-hierarchy.xml >/dev/null 2>&1 || true
+            APP_PID=$(adb shell pidof -s com.shahzadmem.onvideostudio | tr -d '\r')
+            if [ -n "$APP_PID" ]; then
+              adb logcat -d --pid="$APP_PID" > dist/app-logcat.txt
+              if grep -q "FATAL EXCEPTION" dist/app-logcat.txt; then
+                grep -n -A20 "FATAL EXCEPTION" dist/app-logcat.txt
+                exit 1
+              fi
+            fi
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
       - name: Package APK

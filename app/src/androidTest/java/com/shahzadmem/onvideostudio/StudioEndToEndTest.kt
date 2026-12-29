@@ -88,7 +88,7 @@ class StudioEndToEndTest {
         device.pressHome()
         val launch = instrumentation.context.packageManager.getLaunchIntentForPackage("com.shahzadmem.onvideostudio")
         assertNotNull("Launcher activity not found", launch)
-        launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        launch!!.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         instrumentation.context.startActivity(launch)
         assertTrue("Home screen did not load", device.findObject(By.text("Your ideas. Your next film."))?.waitForExists(10000) == true)
 

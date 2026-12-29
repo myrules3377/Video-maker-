@@ -83,14 +83,15 @@ private fun StudioApp() {
                                 }
                             }
                         }, renderStatus, isRendering) { _ -> }
+                        selectedTab == "Edit" -> TimelineEditorScreen()
                         selectedTab == "Models" -> ModelsScreen()
                         selectedTab == "Projects" -> ProjectsScreen()
                         else -> SettingsScreen(theme, selectedTheme, onTheme = { selectedTheme = it })
                     }
                 }
                 NavigationBar(containerColor = Color(0xFF0C1017), tonalElevation = 0.dp) {
-                    listOf("Home", "Create", "Models", "Projects", "Settings").forEach { item ->
-                        NavigationBarItem(selected = selectedTab == item, onClick = { showPreview = false; selectedTab = item }, icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▤"; "Models" -> "⬇"; else -> "⚙" }, fontSize = 19.sp) }, label = { Text(item, fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = theme.accent, selectedTextColor = theme.accent, indicatorColor = theme.accent.copy(alpha = .13f), unselectedIconColor = Color.LightGray, unselectedTextColor = Color.Gray))
+                    listOf("Home", "Create", "Edit", "Models", "Projects", "Settings").forEach { item ->
+                        NavigationBarItem(selected = selectedTab == item, onClick = { showPreview = false; selectedTab = item }, icon = { Text(when(item) { "Home" -> "⌂"; "Create" -> "✦"; "Projects" -> "▤"; "Edit" -> "✂"; "Models" -> "⬇"; else -> "⚙" }, fontSize = 19.sp) }, label = { Text(item, fontSize = 10.sp) }, colors = NavigationBarItemDefaults.colors(selectedIconColor = theme.accent, selectedTextColor = theme.accent, indicatorColor = theme.accent.copy(alpha = .13f), unselectedIconColor = Color.LightGray, unselectedTextColor = Color.Gray))
                     }
                 }
             }

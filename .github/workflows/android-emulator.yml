@@ -1,0 +1,126 @@
+name: Android Emulator Verification
+
+on:
+  push:
+    branches: [ "feature/unified-video-studio" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools"
+          accept-android-sdk-licenses: true
+      - name: Install Android platform
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Create deterministic media test fixtures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p app/build/test-fixtures
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "color=c=0x202020:s=640x360:r=30" -t 4 -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart app/build/test-fixtures/fixture-video.mp4
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=440:sample_rate=44100" -t 2 -c:a pcm_s16le app/build/test-fixtures/fixture-audio-440.wav
+          ffmpeg -hide_banner -loglevel error -f lavfi -i "sine=frequency=660:sample_rate=44100" -t 2 -c:a pcm_s16le app/build/test-fixtures/fixture-audio-660.wav
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run Android 15 emulator tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            gradle :app:installDebug --no-daemon --stacktrace
+            adb shell mkdir -p /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Download/test-fixtures
+            adb push app/build/test-fixtures/. /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Download/test-fixtures/
+            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            mkdir -p dist/rendered-output
+            adb pull /sdcard/Android/data/com.shahzadmem.onvideostudio/files/Movies/VideoStudio dist/rendered-output/
+            ls -lh dist/rendered-output/VideoStudio/
+            ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name -of json dist/rendered-output/VideoStudio/*.mp4 | tee dist/rendered-output/ffprobe-report.json
+            mkdir -p dist/screenshots
+            adb shell am force-stop com.shahzadmem.onvideostudio || true
+            adb shell am start -n com.shahzadmem.onvideostudio/.MainActivity
+            sleep 8
+            adb exec-out screencap -p > dist/screenshots/01-home-screen.png
+            adb shell input tap 270 1850
+            sleep 2
+            adb exec-out screencap -p > dist/screenshots/02-create-screen.png
+            adb shell input tap 450 1850
+            sleep 3
+            adb exec-out screencap -p > dist/screenshots/03-editor-screen.png
+            adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+            adb pull /sdcard/window.xml dist/screenshots/ui-hierarchy.xml >/dev/null 2>&1 || true
+            APP_PID=$(adb shell pidof -s com.shahzadmem.onvideostudio | tr -d '\r')
+            if [ -n "$APP_PID" ]; then
+              adb logcat -d --pid="$APP_PID" > dist/app-logcat.txt
+              if grep -q "FATAL EXCEPTION" dist/app-logcat.txt; then
+                grep -n -A20 "FATAL EXCEPTION" dist/app-logcat.txt
+                exit 1
+              fi
+            fi
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Package APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/Shahzad-Video-Studio-Lite.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs dist/Shahzad-Video-Studio-Lite.apk | tee dist/SIGNING_CERTIFICATE.txt
+          cd dist
+          zip -9 Shahzad-Video-Studio-Lite-install.zip Shahzad-Video-Studio-Lite.apk SIGNING_CERTIFICATE.txt
+          unzip -t Shahzad-Video-Studio-Lite-install.zip
+      - name: Upload APK ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahzad-video-studio-emulator-verified-apk
+          path: dist/Shahzad-Video-Studio-Lite-install.zip
+      - name: Upload rendered MP4 test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahzad-video-studio-rendered-mp4-test
+          path: dist/rendered-output/
+          if-no-files-found: warn
+      - name: Upload real emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shahzad-video-studio-real-screenshots
+          path: dist/screenshots/
+          if-no-files-found: warn
+      - name: Upload emulator test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-emulator-test-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
